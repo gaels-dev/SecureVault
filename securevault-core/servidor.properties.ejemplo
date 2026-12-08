@@ -1,0 +1,4 @@
+servidor.puerto=5000
+servidor.hilos=10
+bd.url=jdbc:mysql://localhost:3306/securevault?sslMode=REQUIRED
+bd.usuario=securevault_app
