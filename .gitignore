@@ -1,0 +1,30 @@
+# Maven y Java
+target/
+*.class
+*.log
+hs_err_pid*
+replay_pid*
+
+# NetBeans
+nb-configuration.xml
+nbproject/private/
+.LCK*~
+
+# Otros IDE y editores
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Configuración y archivos locales
+.env
+.env.*
+!.env.example
+/local/
