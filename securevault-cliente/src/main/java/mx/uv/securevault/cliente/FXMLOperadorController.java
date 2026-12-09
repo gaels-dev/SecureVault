@@ -27,10 +27,12 @@ public final class FXMLOperadorController {
     private File respaldo;
     private OrdenDemo ordenRevisada;
     private BandejaOrdenesDemo bandeja;
+    private String usuario;
     private Runnable volver;
 
-    void configurar(BandejaOrdenesDemo bandeja, Runnable volver) {
+    void configurar(BandejaOrdenesDemo bandeja, String usuario, Runnable volver) {
         this.bandeja = bandeja;
+        this.usuario = usuario;
         this.volver = volver;
     }
 
@@ -100,7 +102,7 @@ public final class FXMLOperadorController {
         if (ordenRevisada == null) {
             return;
         }
-        bandeja.agregar(ordenRevisada);
+        bandeja.agregar(ordenRevisada, usuario);
         monto.clear();
         beneficiario.clear();
         descripcion.clear();

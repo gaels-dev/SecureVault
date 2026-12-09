@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox spacing="10" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="mx.uv.securevault.cliente.FXMLAuditorController">
+    <padding><Insets top="24" right="24" bottom="24" left="24"/></padding>
+    <children>
+        <Label id="perfil" text="Auditor" style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
+        <Label text="Bitácora de prueba"/>
+        <TableView fx:id="tablaBitacora" VBox.vgrow="ALWAYS">
+            <columns>
+                <TableColumn fx:id="columnaFecha" text="Fecha (UTC)" prefWidth="165"/>
+                <TableColumn fx:id="columnaUsuario" text="Usuario" prefWidth="120"/>
+                <TableColumn fx:id="columnaAccion" text="Acción" prefWidth="150"/>
+                <TableColumn fx:id="columnaResultado" text="Resultado" prefWidth="140"/>
+            </columns>
+            <placeholder><Label text="Aún no hay eventos en esta ejecución."/></placeholder>
+        </TableView>
+        <HBox spacing="10">
+            <Button fx:id="verificar" text="Simular verificación de integridad" onAction="#verificarIntegridad"/>
+            <Button id="salir" text="Cerrar sesión de prueba" onAction="#cerrarSesion"/>
+        </HBox>
+        <Label fx:id="estadoIntegridad" minHeight="20" wrapText="true"/>
+    </children>
+</VBox>

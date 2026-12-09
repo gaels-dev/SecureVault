@@ -36,20 +36,20 @@ public final class VentanaLogin extends Application {
                 FXMLLoader carga = cargar("FXMLOperador.fxml");
                 Parent contenido = carga.load();
                 FXMLOperadorController control = carga.getController();
-                control.configurar(bandeja, this::volverAlLogin);
+                control.configurar(bandeja, rol.getUsuarioDemo(), this::volverAlLogin);
                 ventana.setScene(new Scene(contenido, 520, 650));
             } else if (rol == AccesoDemo.Rol.SUPERVISOR) {
                 FXMLLoader carga = cargar("FXMLSupervisor.fxml");
                 Parent contenido = carga.load();
                 supervisor = carga.getController();
-                supervisor.configurar(bandeja, this::volverAlLogin);
+                supervisor.configurar(bandeja, rol.getUsuarioDemo(), this::volverAlLogin);
                 ventana.setScene(new Scene(contenido, 565, 720));
             } else {
-                FXMLLoader carga = cargar("FXMLPerfilDemo.fxml");
+                FXMLLoader carga = cargar("FXMLAuditor.fxml");
                 Parent contenido = carga.load();
-                FXMLPerfilDemoController control = carga.getController();
-                control.configurar(rol, this::volverAlLogin);
-                ventana.setScene(new Scene(contenido, 410, 220));
+                FXMLAuditorController control = carga.getController();
+                control.configurar(bandeja.bitacora(), this::volverAlLogin);
+                ventana.setScene(new Scene(contenido, 680, 435));
             }
         } catch (IOException ex) {
             controlLogin.mostrarError("No se pudo abrir la vista del perfil.");

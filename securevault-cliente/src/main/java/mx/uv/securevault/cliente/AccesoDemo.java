@@ -52,5 +52,9 @@ final class AccesoDemo {
         String getTitulo() {
             return titulo;
         }
+
+        String getUsuarioDemo() {
+            return usuarioDemo;
+        }
     }
 }

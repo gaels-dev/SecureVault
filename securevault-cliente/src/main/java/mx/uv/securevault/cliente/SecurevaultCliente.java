@@ -1,5 +1,7 @@
 package mx.uv.securevault.cliente;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.net.Socket;
 import javafx.application.Application;
@@ -29,9 +31,38 @@ public final class SecurevaultCliente {
     }
 
     static String mensajeDe(RespuestaRed respuesta) {
-        return respuesta.isOk()
-                ? respuesta.getDatos().get("mensaje").getAsString()
-                : respuesta.getError().getMensaje();
+        final String MENSAJE_DEFECTO = "El servidor devolvió una respuesta incompleta o inválida.";
+
+        if (respuesta == null) {
+            return MENSAJE_DEFECTO;
+        }
+
+        String mensajeRecibido = extraerMensaje(respuesta);
+        if (mensajeRecibido != null && !mensajeRecibido.trim().isEmpty()) {
+            return mensajeRecibido;
+        }
+        return MENSAJE_DEFECTO;
+    }
+
+    private static String extraerMensaje(RespuestaRed respuesta) {
+        if (!respuesta.isOk()) {
+            RespuestaRed.ErrorRed error = respuesta.getError();
+            if (error != null) {
+                return error.getMensaje();
+            }
+            return null;
+        }
+
+        JsonObject datos = respuesta.getDatos();
+        if (datos == null) {
+            return null;
+        }
+
+        JsonElement campo = datos.get("mensaje");
+        if (campo != null && campo.isJsonPrimitive() && campo.getAsJsonPrimitive().isString()) {
+            return campo.getAsString();
+        }
+        return null;
     }
 
     private static void probarDesdeConsola() {

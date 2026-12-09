@@ -20,12 +20,14 @@ public final class FXMLSupervisorController {
     @FXML private VBox confirmacion;
     @FXML private Label tituloConfirmacion;
     @FXML private Label estado;
-    private FXMLTecladoMfaController tecladoController;
+    @FXML private FXMLTecladoMfaController tecladoController;
 
     private BandejaOrdenesDemo bandeja;
+    private String usuario;
     private Runnable volver;
     private OrdenDemo.Estado decision;
 
+    @FXML
     private void initialize() {
         columnaBeneficiario.setCellValueFactory(celda -> new ReadOnlyStringWrapper(celda.getValue().beneficiario()));
         columnaMonto.setCellValueFactory(celda -> new ReadOnlyStringWrapper(celda.getValue().importe()));
@@ -33,8 +35,9 @@ public final class FXMLSupervisorController {
         tabla.getSelectionModel().selectedItemProperty().addListener(this::mostrarDetalle);
     }
 
-    void configurar(BandejaOrdenesDemo bandeja, Runnable volver) {
+    void configurar(BandejaOrdenesDemo bandeja, String usuario, Runnable volver) {
         this.bandeja = bandeja;
+        this.usuario = usuario;
         this.volver = volver;
         tabla.getItems().setAll(bandeja.pendientes());
     }
@@ -81,7 +84,7 @@ public final class FXMLSupervisorController {
         }
 
         OrdenDemo.Estado resultado = decision;
-        orden.resolver(resultado);
+        bandeja.resolver(orden, resultado, usuario);
         cancelarConfirmacion();
         tabla.getSelectionModel().clearSelection();
         tabla.getItems().setAll(bandeja.pendientes());
