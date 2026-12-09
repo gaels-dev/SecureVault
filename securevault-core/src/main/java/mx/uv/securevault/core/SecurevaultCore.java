@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import mx.uv.securevault.common.red.AutenticacionProxy;
 import mx.uv.securevault.core.bd.ConexionBD;
+import mx.uv.securevault.core.bitacora.Bitacora;
 import mx.uv.securevault.core.config.Configuracion;
 import mx.uv.securevault.core.servidor.Servidor;
 
@@ -20,6 +21,8 @@ public final class SecurevaultCore {
             AutenticacionProxy autenticacion = AutenticacionProxy.desdeEntorno();
             if (args.length == 1) {
                 verificarBaseDeDatos(args[0]);
+                new Bitacora(new ConexionBD(new Configuracion(args[0])))
+                    .registrar("SERVIDOR_INICIADO", null, "Core arrancado");
             }
             new Servidor(autenticacion, 10).iniciar();
         } catch (IllegalArgumentException | IllegalStateException ex) {
