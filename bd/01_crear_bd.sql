@@ -9,6 +9,7 @@ CREATE TABLE roles (
 CREATE TABLE usuarios (
     id_usuario        INT          AUTO_INCREMENT PRIMARY KEY,
     nombre_usuario    VARCHAR(30)  NOT NULL UNIQUE,
+    correo VARCHAR(254) NOT NULL UNIQUE,
     id_rol            TINYINT      NOT NULL,
     hash_contrasena   VARCHAR(64)  NOT NULL,
     sal               VARCHAR(32)  NOT NULL,
