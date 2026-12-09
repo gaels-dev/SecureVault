@@ -1,5 +1,7 @@
 package mx.uv.securevault.cliente;
 
+import java.io.IOException;
+import java.util.Optional;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.value.ObservableValue;
 import javafx.fxml.FXML;
@@ -84,6 +86,18 @@ public final class FXMLSupervisorController {
         }
 
         OrdenDemo.Estado resultado = decision;
+        try {
+            Optional<byte[]> firma = DialogoFirma.abrir(estado.getScene().getWindow(),
+                    usuario, orden.datosDecision(resultado, usuario));
+            if (!firma.isPresent()) {
+                estado.setText("Firma cancelada. La orden sigue pendiente.");
+                return;
+            }
+            orden.registrarFirmaSupervisor(firma.get());
+        } catch (IOException ex) {
+            estado.setText("No se pudo abrir el diálogo de firma.");
+            return;
+        }
         bandeja.resolver(orden, resultado, usuario);
         cancelarConfirmacion();
         tabla.getSelectionModel().clearSelection();

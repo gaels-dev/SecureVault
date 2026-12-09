@@ -1,6 +1,8 @@
 package mx.uv.securevault.cliente;
 
 import java.io.File;
+import java.io.IOException;
+import java.util.Optional;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import javafx.beans.value.ObservableValue;
@@ -36,6 +38,7 @@ public final class FXMLOperadorController {
         this.volver = volver;
     }
 
+    @FXML
     private void initialize() {
         etiquetaMonto.setLabelFor(monto);
         etiquetaBeneficiario.setLabelFor(beneficiario);
@@ -91,7 +94,12 @@ public final class FXMLOperadorController {
             estado.setText("Selecciona un documento de respaldo disponible.");
             return;
         }
-        ordenRevisada = new OrdenDemo(montoOrden, nombre, detalle, respaldo.getName());
+        try {
+            ordenRevisada = new OrdenDemo(montoOrden, nombre, detalle, respaldo);
+        } catch (IOException ex) {
+            estado.setText("No se pudo leer el documento de respaldo.");
+            return;
+        }
         resumen.setText(ordenRevisada.detalle());
         estado.setText("Orden lista para revisión local.");
         agregarPendiente.setDisable(false);
@@ -102,14 +110,26 @@ public final class FXMLOperadorController {
         if (ordenRevisada == null) {
             return;
         }
-        bandeja.agregar(ordenRevisada, usuario);
+        try {
+            Optional<byte[]> firma = DialogoFirma.abrir(estado.getScene().getWindow(),
+                    usuario, ordenRevisada.datosSolicitud(usuario));
+            if (!firma.isPresent()) {
+                estado.setText("Firma cancelada. La orden sigue en revisión.");
+                return;
+            }
+            ordenRevisada.registrarFirmaSolicitante(usuario, firma.get());
+            bandeja.agregar(ordenRevisada, usuario);
+        } catch (IOException ex) {
+            estado.setText("No se pudo abrir el diálogo de firma.");
+            return;
+        }
         monto.clear();
         beneficiario.clear();
         descripcion.clear();
         respaldo = null;
         nombreRespaldo.setText("Selecciona un PDF, JPG o PNG");
         limpiarRevision();
-        estado.setText("Orden agregada a pendientes de prueba.");
+        estado.setText("Orden firmada y agregada a pendientes de prueba.");
     }
 
     private void limpiarRevision() {
