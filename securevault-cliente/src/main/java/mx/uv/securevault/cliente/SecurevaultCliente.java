@@ -16,7 +16,7 @@ public final class SecurevaultCliente {
         if (args.length == 1 && "--ping".equals(args[0])) {
             probarDesdeConsola();
         } else {
-            Application.launch(VentanaPing.class, args);
+            Application.launch(VentanaLogin.class, args);
         }
     }
 
