@@ -3,7 +3,9 @@ package mx.uv.securevault.cliente;
 import java.io.File;
 import java.math.BigDecimal;
 import java.nio.file.Files;
+import javafx.beans.value.ObservableValue;
 import javafx.fxml.FXML;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
@@ -20,11 +22,15 @@ public final class FXMLOperadorController {
     @FXML private Label etiquetaBeneficiario;
     @FXML private Label etiquetaDescripcion;
     @FXML private Label etiquetaResumen;
+    @FXML private Button agregarPendiente;
 
     private File respaldo;
+    private OrdenDemo ordenRevisada;
+    private BandejaOrdenesDemo bandeja;
     private Runnable volver;
 
-    void configurar(Runnable volver) {
+    void configurar(BandejaOrdenesDemo bandeja, Runnable volver) {
+        this.bandeja = bandeja;
         this.volver = volver;
     }
 
@@ -33,9 +39,13 @@ public final class FXMLOperadorController {
         etiquetaBeneficiario.setLabelFor(beneficiario);
         etiquetaDescripcion.setLabelFor(descripcion);
         etiquetaResumen.setLabelFor(resumen);
-        monto.textProperty().addListener((observable, antes, actual) -> limpiarRevision());
-        beneficiario.textProperty().addListener((observable, antes, actual) -> limpiarRevision());
-        descripcion.textProperty().addListener((observable, antes, actual) -> limpiarRevision());
+        monto.textProperty().addListener(this::alEditarOrden);
+        beneficiario.textProperty().addListener(this::alEditarOrden);
+        descripcion.textProperty().addListener(this::alEditarOrden);
+    }
+
+    private void alEditarOrden(ObservableValue<? extends String> campo, String anterior, String actual) {
+        limpiarRevision();
     }
 
     @FXML
@@ -79,13 +89,30 @@ public final class FXMLOperadorController {
             estado.setText("Selecciona un documento de respaldo disponible.");
             return;
         }
-        resumen.setText("Monto: " + montoOrden.setScale(2).toPlainString() + " MXN"
-                + "\nBeneficiario: " + nombre + "\nDescripción: " + detalle
-                + "\nRespaldo: " + respaldo.getName());
+        ordenRevisada = new OrdenDemo(montoOrden, nombre, detalle, respaldo.getName());
+        resumen.setText(ordenRevisada.detalle());
         estado.setText("Orden lista para revisión local.");
+        agregarPendiente.setDisable(false);
+    }
+
+    @FXML
+    private void agregarPendiente() {
+        if (ordenRevisada == null) {
+            return;
+        }
+        bandeja.agregar(ordenRevisada);
+        monto.clear();
+        beneficiario.clear();
+        descripcion.clear();
+        respaldo = null;
+        nombreRespaldo.setText("Selecciona un PDF, JPG o PNG");
+        limpiarRevision();
+        estado.setText("Orden agregada a pendientes de prueba.");
     }
 
     private void limpiarRevision() {
+        ordenRevisada = null;
+        agregarPendiente.setDisable(true);
         estado.setText("");
         resumen.clear();
     }

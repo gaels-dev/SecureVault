@@ -38,6 +38,8 @@
                 <Label fx:id="estado" minHeight="20" wrapText="true" />
                 <Label fx:id="etiquetaResumen" text="Resumen de la orden" />
                 <TextArea fx:id="resumen" editable="false" prefRowCount="4" wrapText="true" />
+                <Button fx:id="agregarPendiente" id="agregar-pendiente" text="Agregar a pendientes de prueba"
+                        disable="true" onAction="#agregarPendiente"/>
             </children>
         </VBox>
     </content>

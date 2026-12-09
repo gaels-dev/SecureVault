@@ -7,18 +7,31 @@ final class AccesoDemo {
     private AccesoDemo() {
     }
 
-    static Optional<Rol> autenticar(String usuario, char[] contrasena, char[] codigo) {
+    static Optional<Rol> autenticar(String usuario, char[] contrasenia, char[] codigo) {
         char[] contraseniaDemo = {'d', 'e', 'm', 'o', '1', '2', '3', '4'};
-        char[] codigoDemo = {'1', '2', '3', '4', '5', '6'};
+        boolean codigoValido = validarCodigo(codigo);
         try {
-            if (!Arrays.equals(contrasena, contraseniaDemo) || !Arrays.equals(codigo, codigoDemo)) {
+            if (!codigoValido || !Arrays.equals(contrasenia, contraseniaDemo)) {
                 return Optional.empty();
             }
-            return Arrays.stream(Rol.values()).filter(rol -> rol.usuarioDemo.equals(usuario)).findFirst();
+            for (Rol rol : Rol.values()) {
+                if (rol.usuarioDemo.equals(usuario)) {
+                    return Optional.of(rol);
+                }
+            }
+            return Optional.empty();
         } finally {
-            Arrays.fill(contrasena, '\0');
-            Arrays.fill(codigo, '\0');
+            Arrays.fill(contrasenia, '\0');
             Arrays.fill(contraseniaDemo, '\0');
+        }
+    }
+
+    static boolean validarCodigo(char[] codigo) {
+        char[] codigoDemo = {'1', '2', '3', '4', '5', '6'};
+        try {
+            return Arrays.equals(codigo, codigoDemo);
+        } finally {
+            Arrays.fill(codigo, '\0');
             Arrays.fill(codigoDemo, '\0');
         }
     }

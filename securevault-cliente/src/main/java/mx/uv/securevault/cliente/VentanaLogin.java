@@ -6,51 +6,79 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
+import javafx.stage.WindowEvent;
 
 public final class VentanaLogin extends Application {
+    private final BandejaOrdenesDemo bandeja = new BandejaOrdenesDemo();
+    private Stage ventana;
+    private Scene login;
+    private FXMLLoginController controlLogin;
+    private FXMLSupervisorController supervisor;
+
     @Override
     public void start(Stage ventana) throws IOException {
-        FXMLLoader carga = new FXMLLoader(VentanaLogin.class.getResource("/vistas/FXMLLogin.fxml"));
+        this.ventana = ventana;
+        FXMLLoader carga = cargar("FXMLLogin.fxml");
         Parent contenido = carga.load();
-        FXMLLoginController control = carga.getController();
-        Scene login = new Scene(contenido, 410, 540);
-        control.configurar(rol -> {
-            try {
-                abrirPerfil(ventana, login, rol);
-            } catch (IOException ex) {
-                control.mostrarError("No se pudo abrir la vista del perfil.");
-            }
-        }, () -> probarConexion(ventana, control));
+        controlLogin = carga.getController();
+        login = new Scene(contenido, 410, 540);
+        controlLogin.configurar(this::abrirPerfil, this::probarConexion);
 
         ventana.setTitle("SecureVault");
-        ventana.setOnHidden(evento -> control.limpiarSecretos());
-        ventana.setScene(login);
+        ventana.setOnHidden(this::limpiarSecretos);
+        volverAlLogin();
         ventana.show();
     }
 
-    private void abrirPerfil(Stage ventana, Scene login, AccesoDemo.Rol rol) throws IOException {
-        if (rol == AccesoDemo.Rol.OPERADOR) {
-            FXMLLoader carga = new FXMLLoader(VentanaLogin.class.getResource("/vistas/FXMLOperador.fxml"));
-            Parent contenido = carga.load();
-            FXMLOperadorController control = carga.getController();
-            control.configurar(() -> ventana.setScene(login));
-            ventana.setScene(new Scene(contenido, 520, 650));
-            return;
+    private void abrirPerfil(AccesoDemo.Rol rol) {
+        try {
+            if (rol == AccesoDemo.Rol.OPERADOR) {
+                FXMLLoader carga = cargar("FXMLOperador.fxml");
+                Parent contenido = carga.load();
+                FXMLOperadorController control = carga.getController();
+                control.configurar(bandeja, this::volverAlLogin);
+                ventana.setScene(new Scene(contenido, 520, 650));
+            } else if (rol == AccesoDemo.Rol.SUPERVISOR) {
+                FXMLLoader carga = cargar("FXMLSupervisor.fxml");
+                Parent contenido = carga.load();
+                supervisor = carga.getController();
+                supervisor.configurar(bandeja, this::volverAlLogin);
+                ventana.setScene(new Scene(contenido, 565, 720));
+            } else {
+                FXMLLoader carga = cargar("FXMLPerfilDemo.fxml");
+                Parent contenido = carga.load();
+                FXMLPerfilDemoController control = carga.getController();
+                control.configurar(rol, this::volverAlLogin);
+                ventana.setScene(new Scene(contenido, 410, 220));
+            }
+        } catch (IOException ex) {
+            controlLogin.mostrarError("No se pudo abrir la vista del perfil.");
         }
-        FXMLLoader carga = new FXMLLoader(VentanaLogin.class.getResource("/vistas/FXMLPerfilDemo.fxml"));
-        Parent contenido = carga.load();
-        FXMLPerfilDemoController control = carga.getController();
-        control.configurar(rol, () -> ventana.setScene(login));
-        ventana.setScene(new Scene(contenido, 410, 220));
     }
 
-    private void probarConexion(Stage ventana, FXMLLoginController control) {
+    private FXMLLoader cargar(String nombre) {
+        return new FXMLLoader(VentanaLogin.class.getResource("/vistas/" + nombre));
+    }
+
+    private void volverAlLogin() {
+        supervisor = null;
+        ventana.setScene(login);
+    }
+
+    private void limpiarSecretos(WindowEvent evento) {
+        controlLogin.limpiarSecretos();
+        if (supervisor != null) {
+            supervisor.cancelarConfirmacion();
+        }
+    }
+
+    private void probarConexion() {
         Stage prueba = new Stage();
         prueba.initOwner(ventana);
         try {
             VentanaPing.mostrar(prueba);
         } catch (IOException ex) {
-            control.mostrarError("No se pudo abrir la prueba de conexión.");
+            controlLogin.mostrarError("No se pudo abrir la prueba de conexión.");
         }
     }
 }

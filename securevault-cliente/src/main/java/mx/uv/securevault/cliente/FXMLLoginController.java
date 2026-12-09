@@ -2,9 +2,7 @@ package mx.uv.securevault.cliente;
 
 import java.util.Optional;
 import java.util.function.Consumer;
-import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
-import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -12,14 +10,13 @@ import javafx.scene.input.KeyEvent;
 
 public final class FXMLLoginController {
     @FXML private TextField usuario;
-    @FXML private TextField clave;
+    @FXML private TextField campoContrasenia;
     @FXML private Label etiquetaUsuario;
-    @FXML private Label etiquetaClave;
-    @FXML private Label pin;
+    @FXML private Label etiquetaContrasenia;
     @FXML private Label estado;
+    @FXML private FXMLTecladoMfaController tecladoController;
 
-    private final EntradaSecreta contrasena = new EntradaSecreta(128);
-    private final EntradaSecreta codigo = new EntradaSecreta(6);
+    private final EntradaSecreta contrasenia = new EntradaSecreta(128);
     private Consumer<AccesoDemo.Rol> abrirPerfil;
     private Runnable probarConexion;
 
@@ -31,56 +28,38 @@ public final class FXMLLoginController {
     @FXML
     private void initialize() {
         etiquetaUsuario.setLabelFor(usuario);
-        etiquetaClave.setLabelFor(clave);
-        clave.addEventFilter(KeyEvent.KEY_TYPED, this::capturarContrasena);
-        clave.addEventFilter(KeyEvent.KEY_PRESSED, evento -> {
-            if (evento.getCode() == KeyCode.BACK_SPACE || evento.getCode() == KeyCode.DELETE) {
-                contrasena.borrarUltimo();
-                clave.setText(contrasena.mascara());
-                evento.consume();
-            }
-        });
+        etiquetaContrasenia.setLabelFor(campoContrasenia);
+        campoContrasenia.addEventFilter(KeyEvent.KEY_TYPED, this::capturarContrasenia);
+        campoContrasenia.addEventFilter(KeyEvent.KEY_PRESSED, this::borrarCaracter);
     }
 
-    private void capturarContrasena(KeyEvent evento) {
+    private void borrarCaracter(KeyEvent evento) {
+        if (evento.getCode() == KeyCode.BACK_SPACE || evento.getCode() == KeyCode.DELETE) {
+            contrasenia.borrarUltimo();
+            campoContrasenia.setText(contrasenia.mascara());
+            evento.consume();
+        }
+    }
+
+    private void capturarContrasenia(KeyEvent evento) {
         if (!evento.isControlDown() && !evento.isMetaDown()) {
             String entrada = evento.getCharacter();
             for (int i = 0; i < entrada.length(); i++) {
                 char caracter = entrada.charAt(i);
                 if (!Character.isISOControl(caracter)) {
-                    contrasena.agregar(caracter);
+                    contrasenia.agregar(caracter);
                 }
             }
-            clave.setText(contrasena.mascara());
+            campoContrasenia.setText(contrasenia.mascara());
         }
         evento.consume();
     }
 
     @FXML
-    private void agregarDigito(ActionEvent evento) {
-        Button tecla = (Button) evento.getSource();
-        codigo.agregar(tecla.getText().charAt(0));
-        pin.setText(codigo.mascara());
-    }
-
-    @FXML
-    private void borrarDigito() {
-        codigo.borrarUltimo();
-        pin.setText(codigo.mascara());
-    }
-
-    @FXML
-    private void limpiarCodigo() {
-        codigo.limpiar();
-        pin.setText("");
-    }
-
-    @FXML
     private void ingresar() {
         Optional<AccesoDemo.Rol> rol = AccesoDemo.autenticar(usuario.getText().trim(),
-                contrasena.consumir(), codigo.consumir());
-        clave.clear();
-        pin.setText("");
+                contrasenia.consumir(), tecladoController.consumir());
+        campoContrasenia.clear();
         if (rol.isPresent()) {
             usuario.clear();
             estado.setText("");
@@ -100,8 +79,8 @@ public final class FXMLLoginController {
     }
 
     void limpiarSecretos() {
-        contrasena.limpiar();
-        clave.clear();
-        limpiarCodigo();
+        contrasenia.limpiar();
+        campoContrasenia.clear();
+        tecladoController.limpiarCodigo();
     }
 }
