@@ -1,0 +1,4 @@
+# Para verificar MySQL al arrancar Core, pasa la ruta a una copia de este archivo.
+# Define SECUREVAULT_BD_CONTRASENA en el entorno de Core.
+bd.url=jdbc:mysql://localhost:3306/securevault?sslMode=REQUIRED
+bd.usuario=securevault_app
