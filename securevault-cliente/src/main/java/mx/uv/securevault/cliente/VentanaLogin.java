@@ -29,6 +29,14 @@ public final class VentanaLogin extends Application {
     }
 
     private void abrirPerfil(Stage ventana, Scene login, AccesoDemo.Rol rol) throws IOException {
+        if (rol == AccesoDemo.Rol.OPERADOR) {
+            FXMLLoader carga = new FXMLLoader(VentanaLogin.class.getResource("/vistas/FXMLOperador.fxml"));
+            Parent contenido = carga.load();
+            FXMLOperadorController control = carga.getController();
+            control.configurar(() -> ventana.setScene(login));
+            ventana.setScene(new Scene(contenido, 520, 650));
+            return;
+        }
         FXMLLoader carga = new FXMLLoader(VentanaLogin.class.getResource("/vistas/FXMLPerfilDemo.fxml"));
         Parent contenido = carga.load();
         FXMLPerfilDemoController control = carga.getController();

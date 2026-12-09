@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.lang.*?>
+<?import javafx.geometry.*?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<ScrollPane fitToWidth="true" minHeight="500.0" minWidth="600.0" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="mx.uv.securevault.cliente.FXMLOperadorController">
+    <content>
+        <VBox spacing="8">
+            <padding><Insets bottom="24" left="24" right="24" top="24" /></padding>
+            <children>
+                <Label id="perfil" style="-fx-font-size: 22px; -fx-font-weight: bold;" text="Operador" />
+                <Label style="-fx-font-weight: bold;" text="Nueva orden" />
+                <Label fx:id="etiquetaMonto" text="Monto (MXN)" />
+                <TextField fx:id="monto" promptText="1250.00" />
+                <Label fx:id="etiquetaBeneficiario" text="Beneficiario" />
+                <TextField fx:id="beneficiario" />
+                <Label fx:id="etiquetaDescripcion" text="Descripción" />
+                <TextArea fx:id="descripcion" prefRowCount="3" wrapText="true" />
+                <Label text="Documento de respaldo" />
+                <Button onAction="#seleccionarRespaldo" text="Seleccionar archivo" />
+                <Label fx:id="nombreRespaldo" text="Selecciona un PDF, JPG o PNG" wrapText="true" />
+                <HBox spacing="10">
+                   <children>
+                       <Button id="revisar-orden" onAction="#revisarOrden" text="Revisar orden" />
+                       <Button id="salir" onAction="#cerrarSesion" text="Cerrar sesión de prueba" />
+                   </children>
+                </HBox>
+                <Label fx:id="estado" minHeight="20" wrapText="true" />
+                <Label fx:id="etiquetaResumen" text="Resumen de la orden" />
+                <TextArea fx:id="resumen" editable="false" prefRowCount="4" wrapText="true" />
+            </children>
+        </VBox>
+    </content>
+</ScrollPane>
