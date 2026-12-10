@@ -68,7 +68,7 @@ public final class AutenticacionProxy {
 
     public byte[] verificar(byte[] reenvio) throws IOException {
         JsonObject sobre = JsonRed.leerObjeto(reenvio);
-        if (sobre.size() != 3 || !accessKeyId.equals(JsonRed.leerTexto(sobre, "accessKeyId"))) {
+        if (sobre.size() != 5 || !accessKeyId.equals(JsonRed.leerTexto(sobre, "accessKeyId"))) {
             throw new IOException("Reenvío sin autenticación válida");
         }
         
@@ -111,6 +111,8 @@ public final class AutenticacionProxy {
             mac.update((byte) 0);
             mac.update(nonce.getBytes(StandardCharsets.US_ASCII));
             mac.update((byte)0);
+            mac.update(Long.toString(marca).getBytes(StandardCharsets.US_ASCII));
+            mac.update((byte) 0);
             return mac.doFinal(peticion);
         } catch (GeneralSecurityException ex) {
             throw new IOException("No se pudo autenticar el reenvío", ex);
