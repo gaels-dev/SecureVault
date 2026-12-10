@@ -3,10 +3,8 @@ package mx.uv.securevault.cliente;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
-import java.net.Socket;
 import javafx.application.Application;
-import mx.uv.securevault.common.red.ConexionLocal;
-import mx.uv.securevault.common.red.JsonRed;
+import mx.uv.securevault.common.red.ClienteSeguro;
 import mx.uv.securevault.common.red.MensajeRed;
 import mx.uv.securevault.common.red.RespuestaRed;
 
@@ -23,11 +21,7 @@ public final class SecurevaultCliente {
     }
 
     static RespuestaRed enviarPing() throws IOException {
-        MensajeRed peticion = MensajeRed.ping();
-        try (Socket proxy = ConexionLocal.conectar(ConexionLocal.PUERTO_PROXY, 4500)) {
-            ConexionLocal.TRAMA_JSON.escribir(proxy.getOutputStream(), JsonRed.escribir(peticion));
-            return JsonRed.leerRespuestaPing(ConexionLocal.TRAMA_JSON.leer(proxy.getInputStream()), peticion);
-        }
+        return ClienteSeguro.desdeArchivo().enviar(MensajeRed.ping());
     }
 
     static String mensajeDe(RespuestaRed respuesta) {
