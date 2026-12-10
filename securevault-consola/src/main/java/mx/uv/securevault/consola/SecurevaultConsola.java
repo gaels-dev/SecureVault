@@ -12,6 +12,7 @@ import mx.uv.securevault.common.red.RespuestaRed;
 
 public final class SecurevaultConsola {
     private static final int MAX_CONEXIONES_POR_SEGUNDO = 10;
+    private static final int TIEMPO_ESPERA_CORE_MS = 10_000;
     private final AutenticacionProxy autenticacion;
     private long inicioVentana = System.nanoTime();
     private int conexionesEnVentana;
@@ -48,7 +49,6 @@ public final class SecurevaultConsola {
         }
     }
 
-    // La prueba usa una sola dirección de origen porque el proxy escucha en loopback.
     private boolean admitirConexionLocal() {
         long ahora = System.nanoTime();
         if (ahora - inicioVentana >= TimeUnit.SECONDS.toNanos(1)) {
@@ -61,23 +61,23 @@ public final class SecurevaultConsola {
     private void atender(Socket cliente) throws IOException {
         cliente.setSoTimeout(1500);
         byte[] contenido = ConexionLocal.TRAMA_JSON.leer(cliente.getInputStream());
-        MensajeRed peticion = JsonRed.leerPing(contenido);
+        MensajeRed peticion = JsonRed.leer(contenido);
         byte[] respuesta;
         try {
             respuesta = reenviar(contenido, peticion);
         } catch (IOException ex) {
             System.err.println("Proxy no recibió una respuesta válida de Core");
             respuesta = JsonRed.escribir(RespuestaRed.error(peticion, "CORE_NO_DISPONIBLE",
-                    "El servidor no pudo responder al PING"));
+                    "El servidor no pudo responder"));
         }
         ConexionLocal.TRAMA_JSON.escribir(cliente.getOutputStream(), respuesta);
     }
 
     private byte[] reenviar(byte[] contenido, MensajeRed peticion) throws IOException {
-        try (Socket servidor = ConexionLocal.conectar(ConexionLocal.PUERTO_CORE, 2000)) {
+        try (Socket servidor = ConexionLocal.conectar(ConexionLocal.PUERTO_CORE, TIEMPO_ESPERA_CORE_MS)) {
             ConexionLocal.TRAMA_PROXY.escribir(servidor.getOutputStream(), autenticacion.firmar(contenido));
             byte[] respuesta = ConexionLocal.TRAMA_JSON.leer(servidor.getInputStream());
-            JsonRed.leerRespuestaPing(respuesta, peticion);
+            JsonRed.leerRespuesta(respuesta, peticion);
             return respuesta;
         }
     }

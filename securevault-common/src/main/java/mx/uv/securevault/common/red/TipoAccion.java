@@ -1,5 +1,8 @@
 package mx.uv.securevault.common.red;
 
 public enum TipoAccion {
-    PING
+    PING,
+    LOGIN,
+    VERIFICAR_MFA,
+    LOGOUT
 }

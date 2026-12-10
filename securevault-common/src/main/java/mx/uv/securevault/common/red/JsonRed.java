@@ -20,31 +20,49 @@ public final class JsonRed {
         return GSON.toJson(mensaje).getBytes(StandardCharsets.UTF_8);
     }
 
-    public static MensajeRed leerPing(byte[] contenido) throws IOException {
+    public static MensajeRed leer(byte[] contenido) throws IOException {
         JsonObject mensaje = leerObjeto(contenido);
         String id = leerTexto(mensaje, "idSolicitud");
         JsonObject datos = leerCampoObjeto(mensaje, "datos");
-        if (!esPingV1(mensaje) || mensaje.size() != 4 || id.length() > 64 || datos.size() != 0) {
-            throw new IOException("Petición PING inválida");
+        if (!esVersion1(mensaje) || mensaje.size() != 4 || id.length() > 64) {
+            throw new IOException("Petición inválida");
         }
-        return new MensajeRed(id, TipoAccion.PING, datos);
+        return new MensajeRed(id, leerAccion(mensaje), datos);
     }
 
-    public static RespuestaRed leerRespuestaPing(byte[] contenido, MensajeRed solicitud) throws IOException {
+    public static MensajeRed leerPing(byte[] contenido) throws IOException {
+        MensajeRed peticion = leer(contenido);
+        if (peticion.getAccion() != TipoAccion.PING || peticion.getDatos().size() != 0) {
+            throw new IOException("Petición PING inválida");
+        }
+        return peticion;
+    }
+
+    public static RespuestaRed leerRespuesta(byte[] contenido, MensajeRed solicitud) throws IOException {
         JsonObject mensaje = leerObjeto(contenido);
         JsonElement ok = mensaje.get("ok");
-        if (!esPingV1(mensaje) || !solicitud.getIdSolicitud().equals(leerTexto(mensaje, "idSolicitud"))
+        if (!esVersion1(mensaje) || leerAccion(mensaje) != solicitud.getAccion()
+                || !solicitud.getIdSolicitud().equals(leerTexto(mensaje, "idSolicitud"))
                 || mensaje.size() != 5 || ok == null || !ok.isJsonPrimitive()
                 || !ok.getAsJsonPrimitive().isBoolean()) {
-            throw new IOException("Respuesta PING inválida");
+            throw new IOException("Respuesta inválida");
         }
         if (ok.getAsBoolean()) {
-            JsonObject datos = leerCampoObjeto(mensaje, "datos");
-            leerTexto(datos, "mensaje");
-            return RespuestaRed.exito(solicitud, datos);
+            return RespuestaRed.exito(solicitud, leerCampoObjeto(mensaje, "datos"));
         }
         JsonObject error = leerCampoObjeto(mensaje, "error");
         return RespuestaRed.error(solicitud, leerTexto(error, "codigo"), leerTexto(error, "mensaje"));
+    }
+
+    public static RespuestaRed leerRespuestaPing(byte[] contenido, MensajeRed solicitud) throws IOException {
+        if (solicitud.getAccion() != TipoAccion.PING) {
+            throw new IOException("Respuesta PING inválida");
+        }
+        RespuestaRed respuesta = leerRespuesta(contenido, solicitud);
+        if (respuesta.isOk()) {
+            leerTexto(respuesta.getDatos(), "mensaje");
+        }
+        return respuesta;
     }
 
     static JsonObject leerObjeto(byte[] contenido) throws IOException {
@@ -75,9 +93,19 @@ public final class JsonRed {
         return campo.getAsJsonObject();
     }
 
-    private static boolean esPingV1(JsonObject mensaje) throws IOException {
+    private static boolean esVersion1(JsonObject mensaje) {
         JsonElement version = mensaje.get("version");
         return version != null && version.isJsonPrimitive() && version.getAsJsonPrimitive().isNumber()
-                && "1".equals(version.getAsString()) && TipoAccion.PING.name().equals(leerTexto(mensaje, "accion"));
+                && "1".equals(version.getAsString());
+    }
+
+    private static TipoAccion leerAccion(JsonObject mensaje) throws IOException {
+        String accion = leerTexto(mensaje, "accion");
+        for (TipoAccion tipo : TipoAccion.values()) {
+            if (tipo.name().equals(accion)) {
+                return tipo;
+            }
+        }
+        throw new IOException("Acción no soportada");
     }
 }
