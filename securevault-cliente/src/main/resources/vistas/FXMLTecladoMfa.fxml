@@ -6,7 +6,7 @@
 
 <VBox spacing="6" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="mx.uv.securevault.cliente.FXMLTecladoMfaController">
-    <Label text="Código de prueba (6 dígitos)"/>
+    <Label text="Código de verificación (6 dígitos)"/>
     <Label fx:id="pin" id="codigo-mfa" minHeight="20"/>
     <GridPane hgap="6" vgap="6">
         <Button id="digito-1" text="1" onAction="#agregarDigito" minWidth="76" minHeight="30" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
@@ -18,7 +18,7 @@
         <Button id="digito-7" text="7" onAction="#agregarDigito" minWidth="76" minHeight="30" GridPane.columnIndex="0" GridPane.rowIndex="2"/>
         <Button id="digito-8" text="8" onAction="#agregarDigito" minWidth="76" minHeight="30" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
         <Button id="digito-9" text="9" onAction="#agregarDigito" minWidth="76" minHeight="30" GridPane.columnIndex="2" GridPane.rowIndex="2"/>
-        <Button text="Limpiar" onAction="#limpiarCodigo" minWidth="76" minHeight="30" GridPane.rowIndex="3"/>
+        <Button id="limpiar-mfa" text="Limpiar" onAction="#limpiarCodigo" minWidth="76" minHeight="30" GridPane.rowIndex="3"/>
         <Button id="digito-0" text="0" onAction="#agregarDigito" minWidth="76" minHeight="30" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
         <Button text="Borrar" onAction="#borrarDigito" minWidth="76" minHeight="30" GridPane.columnIndex="2" GridPane.rowIndex="3"/>
     </GridPane>

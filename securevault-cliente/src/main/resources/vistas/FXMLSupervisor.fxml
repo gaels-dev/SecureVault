@@ -19,8 +19,9 @@
         <VBox spacing="10">
             <padding><Insets bottom="24" left="24" right="24" top="24" /></padding>
             <children>
+                <fx:include fx:id="sesion" source="FXMLSesion.fxml"/>
                 <Label id="perfil" style="-fx-font-size: 22px; -fx-font-weight: bold;" text="Supervisor" />
-                <Label text="Órdenes pendientes de prueba" />
+                <Label text="Órdenes pendientes" />
                 <TableView fx:id="tabla" prefHeight="165">
                     <columns>
                         <TableColumn fx:id="columnaBeneficiario" prefWidth="285" text="Beneficiario" />
@@ -34,7 +35,6 @@
                    <children>
                        <Button fx:id="aprobar" disable="true" onAction="#aprobar" text="Aprobar" />
                        <Button fx:id="rechazar" disable="true" onAction="#rechazar" text="Rechazar" />
-                       <Button id="salir" onAction="#cerrarSesion" text="Cerrar sesión de prueba" />
                    </children>
                 </HBox>
                 <VBox fx:id="confirmacion" spacing="8" visible="false">

@@ -11,6 +11,7 @@ import javax.crypto.SecretKey;
 import mx.uv.securevault.common.seguridad.CifradoHibrido;
 import mx.uv.securevault.common.seguridad.CifradorAES;
 import mx.uv.securevault.common.seguridad.CriptoException;
+import mx.uv.securevault.common.seguridad.Memoria;
 
 public final class CanalSeguro {
 
@@ -30,13 +31,30 @@ public final class CanalSeguro {
         JsonObject interno = new JsonObject();
         interno.addProperty("marcaTiempo", System.currentTimeMillis());
         interno.addProperty("nonce", B64.encodeToString(nonce));
-        interno.addProperty("mensajeBase64", B64.encodeToString(mensaje));
-
         JsonObject externo = new JsonObject();
         externo.addProperty("version", 1);
         externo.addProperty("claveEnvuelta", B64.encodeToString(CifradoHibrido.envolverClave(clave, publicaProxy)));
-        externo.addProperty("datosCifrados", B64.encodeToString(CifradorAES.cifrar(JsonRed.escribir(interno), clave)));
+        externo.addProperty("datosCifrados", B64.encodeToString(cifrarContenido(interno, mensaje, clave)));
         return new Sobre(clave, JsonRed.escribir(externo));
+    }
+
+    private static byte[] cifrarContenido(JsonObject interno, byte[] mensaje, SecretKey clave) {
+        byte[] base64 = B64.encode(mensaje);
+        char[] caracteres = new char[base64.length];
+        byte[] json = null;
+        try {
+            for (int i = 0; i < base64.length; i++) {
+                caracteres[i] = (char) base64[i];
+            }
+            json = PeticionConSecretos.escribirCampo(interno, "mensajeBase64", caracteres);
+            return CifradorAES.cifrar(json, clave);
+        } catch (IOException ex) {
+            throw new CriptoException("No se pudo preparar el mensaje cifrado", ex);
+        } finally {
+            Memoria.limpiar(json);
+            Memoria.limpiar(base64);
+            Memoria.limpiar(caracteres);
+        }
     }
 
     public static byte[] descifrarRespuesta(byte[] trama, SecretKey clave) throws IOException {

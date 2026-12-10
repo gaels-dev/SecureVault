@@ -8,6 +8,7 @@ import java.nio.file.Paths;
 import java.security.PublicKey;
 import mx.uv.securevault.common.seguridad.CifradorRSA;
 import mx.uv.securevault.common.seguridad.HashSHA256;
+import mx.uv.securevault.common.seguridad.Memoria;
 
 public final class ClienteSeguro {
 
@@ -15,9 +16,18 @@ public final class ClienteSeguro {
     public static final String ARCHIVO_PUBLICA = "proxy-publica.pem";
 
     private final PublicKey publicaProxy;
+    private final int puerto;
 
     public ClienteSeguro(PublicKey publicaProxy) {
+        this(publicaProxy, ConexionLocal.PUERTO_PROXY);
+    }
+
+    public ClienteSeguro(PublicKey publicaProxy, int puerto) {
+        if (publicaProxy == null || puerto < 1 || puerto > 65535) {
+            throw new IllegalArgumentException("Destino del proxy inválido");
+        }
         this.publicaProxy = publicaProxy;
+        this.puerto = puerto;
     }
 
     public static ClienteSeguro desdeArchivo() throws IOException {
@@ -32,11 +42,39 @@ public final class ClienteSeguro {
     }
 
     public RespuestaRed enviar(MensajeRed peticion) throws IOException {
-        CanalSeguro.Sobre sobre = CanalSeguro.cifrarPeticion(JsonRed.escribir(peticion), publicaProxy);
-        try (Socket proxy = ConexionLocal.conectar(ConexionLocal.PUERTO_PROXY, TIEMPO_ESPERA_MS)) {
+        byte[] json = JsonRed.escribir(peticion);
+        RespuestaRed respuesta = enviarBytes(peticion, json);
+        return respuesta;
+    }
+
+    public RespuestaRed enviar(PeticionConSecretos peticion) throws IOException {
+        byte[] json;
+        try {
+            json = peticion.serializar();
+        } finally {
+            peticion.close();
+        }
+        RespuestaRed respuesta = enviarBytes(peticion.getSolicitud(), json);
+        return respuesta;
+    }
+
+    private RespuestaRed enviarBytes(MensajeRed peticion, byte[] json) throws IOException {
+        CanalSeguro.Sobre sobre;
+        try {
+            sobre = CanalSeguro.cifrarPeticion(json, publicaProxy);
+        } finally {
+            Memoria.limpiar(json);
+        }
+        try (Socket proxy = ConexionLocal.conectar(puerto, TIEMPO_ESPERA_MS)) {
             CanalSeguro.TRAMA.escribir(proxy.getOutputStream(), sobre.getTrama());
             byte[] cifrada = CanalSeguro.TRAMA.leer(proxy.getInputStream());
-            return JsonRed.leerRespuesta(CanalSeguro.descifrarRespuesta(cifrada, sobre.getClave()), peticion);
+            byte[] respuesta = CanalSeguro.descifrarRespuesta(cifrada, sobre.getClave());
+            try {
+                RespuestaRed recibida = JsonRed.leerRespuesta(respuesta, peticion);
+                return recibida;
+            } finally {
+                Memoria.limpiar(respuesta);
+            }
         }
     }
 

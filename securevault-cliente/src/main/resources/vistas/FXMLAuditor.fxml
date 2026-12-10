@@ -11,8 +11,9 @@
       fx:controller="mx.uv.securevault.cliente.FXMLAuditorController">
     <padding><Insets top="24" right="24" bottom="24" left="24"/></padding>
     <children>
+        <fx:include fx:id="sesion" source="FXMLSesion.fxml"/>
         <Label id="perfil" text="Auditor" style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
-        <Label text="Bitácora de prueba"/>
+        <Label text="Bitácora de seguridad"/>
         <TableView fx:id="tablaBitacora" VBox.vgrow="ALWAYS">
             <columns>
                 <TableColumn fx:id="columnaFecha" text="Fecha (UTC)" prefWidth="165"/>
@@ -23,8 +24,7 @@
             <placeholder><Label text="Aún no hay eventos en esta ejecución."/></placeholder>
         </TableView>
         <HBox spacing="10">
-            <Button fx:id="verificar" text="Simular verificación de integridad" onAction="#verificarIntegridad"/>
-            <Button id="salir" text="Cerrar sesión de prueba" onAction="#cerrarSesion"/>
+            <Button fx:id="verificar" text="Verificar integridad" onAction="#verificarIntegridad" disable="true"/>
         </HBox>
         <Label fx:id="estadoIntegridad" minHeight="20" wrapText="true"/>
     </children>
