@@ -9,6 +9,7 @@ import mx.uv.securevault.common.red.AutenticacionProxy;
 import mx.uv.securevault.core.autenticacion.GestorTokens;
 import mx.uv.securevault.core.autenticacion.ServicioAutenticacion;
 import mx.uv.securevault.core.autenticacion.ServicioCorreo;
+import mx.uv.securevault.core.autenticacion.ServicioSesiones;
 import mx.uv.securevault.core.bd.ConexionBD;
 import mx.uv.securevault.core.bitacora.Bitacora;
 import mx.uv.securevault.core.config.Configuracion;
@@ -28,10 +29,15 @@ public final class SecurevaultCore {
             Configuracion config = new Configuracion(args[0]);
             ConexionBD bd = new ConexionBD(config);
             Bitacora bitacora = new Bitacora(bd);
+
+            GestorTokens tokens = new GestorTokens();
             ServicioAutenticacion servicio = new ServicioAutenticacion(
-                    bd, bitacora, new ServicioCorreo(config), new GestorTokens());
+                    bd, bitacora, new ServicioCorreo(config), tokens);
+            ServicioSesiones sesiones = new ServicioSesiones(tokens, bd, bitacora);
+            Despachador despachador = new Despachador(servicio, sesiones);
+
             bitacora.registrar("SERVIDOR_INICIADO", null, "Core arrancado");
-            new Servidor(autenticacion, bitacora, new Despachador(servicio), 10).iniciar();
+            new Servidor(autenticacion, bitacora, despachador, 10).iniciar();
         } catch (IllegalArgumentException | IllegalStateException ex) {
             System.err.println(ex.getMessage());
             System.exit(1);

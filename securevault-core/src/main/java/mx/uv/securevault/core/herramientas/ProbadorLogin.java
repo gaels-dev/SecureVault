@@ -12,6 +12,7 @@ import mx.uv.securevault.common.red.MensajeRed;
 import mx.uv.securevault.common.red.TipoAccion;
 
 public final class ProbadorLogin {
+
     public static void main(String[] args) throws Exception {
         Console consola = System.console();
         AutenticacionProxy proxy = AutenticacionProxy.desdeEntorno();
@@ -26,6 +27,11 @@ public final class ProbadorLogin {
         mfa.addProperty("tokenMfa", consola.readLine("tokenMfa (cópialo de arriba): "));
         mfa.addProperty("codigo", consola.readLine("Código del correo: "));
         System.out.println(enviar(proxy, TipoAccion.VERIFICAR_MFA, mfa));
+
+        JsonObject salir = new JsonObject();
+        salir.addProperty("token", consola.readLine("Token para logout: "));
+        System.out.println(enviar(proxy, TipoAccion.LOGOUT, salir));
+        System.out.println(enviar(proxy, TipoAccion.LOGOUT, salir));
     }
 
     private static String enviar(AutenticacionProxy proxy, TipoAccion accion, JsonObject datos)

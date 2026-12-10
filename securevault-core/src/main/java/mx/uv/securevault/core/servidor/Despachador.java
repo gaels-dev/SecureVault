@@ -7,16 +7,20 @@ import mx.uv.securevault.common.red.MensajeRed;
 import mx.uv.securevault.common.red.RespuestaRed;
 import mx.uv.securevault.core.autenticacion.AutenticacionException;
 import mx.uv.securevault.core.autenticacion.ServicioAutenticacion;
+import mx.uv.securevault.core.autenticacion.ServicioSesiones;
 
 /**
  *
  * @author leslie
  */
 public final class Despachador {
-    private final ServicioAutenticacion autenticacion;
 
-    public Despachador(ServicioAutenticacion autenticacion) {
+    private final ServicioAutenticacion autenticacion;
+    private final ServicioSesiones sesiones;
+
+    public Despachador(ServicioAutenticacion autenticacion, ServicioSesiones sesiones) {
         this.autenticacion = autenticacion;
+        this.sesiones = sesiones;
     }
 
     RespuestaRed atender(MensajeRed peticion) {
@@ -33,6 +37,9 @@ public final class Despachador {
                 case VERIFICAR_MFA:
                     return RespuestaRed.exito(peticion, autenticacion.verificarMfa(
                             texto(datos, "tokenMfa"), texto(datos, "codigo")));
+                case LOGOUT:
+                    sesiones.cerrar(texto(datos, "token"));
+                    return RespuestaRed.exito(peticion, new JsonObject());
                 default:
                     return RespuestaRed.error(peticion, "ACCION_NO_SOPORTADA", "Operación no disponible");
             }
