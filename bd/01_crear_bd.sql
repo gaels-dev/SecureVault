@@ -14,8 +14,6 @@ CREATE TABLE usuarios (
     hash_contrasena   VARCHAR(64)  NOT NULL,
     sal               VARCHAR(32)  NOT NULL,
     llave_publica     TEXT         NOT NULL,
-    intentos_fallidos TINYINT      NOT NULL DEFAULT 0,
-    bloqueado         BOOLEAN      NOT NULL DEFAULT FALSE,
     fecha_bloqueo     DATETIME     NULL,
     fecha_creacion    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (id_rol) REFERENCES roles(id_rol)
