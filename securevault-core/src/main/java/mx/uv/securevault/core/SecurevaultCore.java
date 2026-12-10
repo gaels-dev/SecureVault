@@ -15,21 +15,20 @@ public final class SecurevaultCore {
 
     public static void main(String[] args) {
         try {
-            if (args.length > 1) {
-                throw new IllegalArgumentException("Uso: SecurevaultCore [ruta-a-servidor.properties]");
+            if (args.length != 1) {
+                throw new IllegalArgumentException("Uso: SecurevaultCore ruta-a-servidor.properties");
             }
             AutenticacionProxy autenticacion = AutenticacionProxy.desdeEntorno();
-            if (args.length == 1) {
-                verificarBaseDeDatos(args[0]);
-                new Bitacora(new ConexionBD(new Configuracion(args[0])))
-                    .registrar("SERVIDOR_INICIADO", null, "Core arrancado");
-            }
-            new Servidor(autenticacion, 10).iniciar();
+            verificarBaseDeDatos(args[0]);
+            
+            Bitacora bitacora = new Bitacora(new ConexionBD (new Configuracion(args[0])));
+            bitacora.registrar("SERVIDOR_INICIADO", null, "Core arrancado");
+            new Servidor(autenticacion, bitacora, 10).iniciar();
         } catch (IllegalArgumentException | IllegalStateException ex) {
             System.err.println(ex.getMessage());
             System.exit(1);
         } catch (SQLException ex) {
-            System.err.println("No se pudo consultar la tabla roles en MySQL");
+            System.err.println("No se pudo conectar o escribir en MySQL");
             System.exit(1);
         } catch (IOException ex) {
             System.err.println("No se pudo leer la configuración o iniciar el servidor de Core");
