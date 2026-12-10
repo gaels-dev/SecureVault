@@ -14,15 +14,16 @@ import mx.uv.securevault.core.bitacora.Bitacora;
  */
 public class Servidor {
     private final AutenticacionProxy autenticacion;
-    private final Despachador despachador = new Despachador();
+    private final Despachador despachador;
     private final ExecutorService hilos;
     private final Bitacora bitacora;
 
     public Servidor(AutenticacionProxy autenticacion, Bitacora bitacora,
-            int numeroHilos) {
+            Despachador despachador, int numeroHilos) {
         this.autenticacion = autenticacion;
         this.hilos = Executors.newFixedThreadPool(numeroHilos);
         this.bitacora = bitacora;
+        this.despachador = despachador;
     }
 
     public void iniciar() throws IOException {

@@ -6,9 +6,13 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import mx.uv.securevault.common.red.AutenticacionProxy;
+import mx.uv.securevault.core.autenticacion.GestorTokens;
+import mx.uv.securevault.core.autenticacion.ServicioAutenticacion;
+import mx.uv.securevault.core.autenticacion.ServicioCorreo;
 import mx.uv.securevault.core.bd.ConexionBD;
 import mx.uv.securevault.core.bitacora.Bitacora;
 import mx.uv.securevault.core.config.Configuracion;
+import mx.uv.securevault.core.servidor.Despachador;
 import mx.uv.securevault.core.servidor.Servidor;
 
 public final class SecurevaultCore {
@@ -20,10 +24,14 @@ public final class SecurevaultCore {
             }
             AutenticacionProxy autenticacion = AutenticacionProxy.desdeEntorno();
             verificarBaseDeDatos(args[0]);
-            
-            Bitacora bitacora = new Bitacora(new ConexionBD (new Configuracion(args[0])));
+
+            Configuracion config = new Configuracion(args[0]);
+            ConexionBD bd = new ConexionBD(config);
+            Bitacora bitacora = new Bitacora(bd);
+            ServicioAutenticacion servicio = new ServicioAutenticacion(
+                    bd, bitacora, new ServicioCorreo(config), new GestorTokens());
             bitacora.registrar("SERVIDOR_INICIADO", null, "Core arrancado");
-            new Servidor(autenticacion, bitacora, 10).iniciar();
+            new Servidor(autenticacion, bitacora, new Despachador(servicio), 10).iniciar();
         } catch (IllegalArgumentException | IllegalStateException ex) {
             System.err.println(ex.getMessage());
             System.exit(1);
@@ -38,9 +46,7 @@ public final class SecurevaultCore {
 
     private static void verificarBaseDeDatos(String ruta) throws IOException, SQLException {
         ConexionBD bd = new ConexionBD(new Configuracion(ruta));
-        try (Connection conexion = bd.abrir();
-             PreparedStatement consulta = conexion.prepareStatement("SELECT COUNT(*) FROM roles");
-             ResultSet resultado = consulta.executeQuery()) {
+        try (Connection conexion = bd.abrir(); PreparedStatement consulta = conexion.prepareStatement("SELECT COUNT(*) FROM roles"); ResultSet resultado = consulta.executeQuery()) {
             resultado.next();
             System.out.println("Conexión a BD correcta. Roles: " + resultado.getInt(1));
         }

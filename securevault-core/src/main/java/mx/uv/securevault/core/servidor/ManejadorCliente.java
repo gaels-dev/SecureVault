@@ -19,7 +19,7 @@ final class ManejadorCliente implements Runnable {
     private final Despachador despachador;
     private final Bitacora bitacora;
 
-    ManejadorCliente(Socket socket, AutenticacionProxy autenticacion, 
+    ManejadorCliente(Socket socket, AutenticacionProxy autenticacion,
             Despachador despachador, Bitacora bitacora) {
         this.socket = socket;
         this.autenticacion = autenticacion;
@@ -34,20 +34,19 @@ final class ManejadorCliente implements Runnable {
             s.setSoTimeout(TIEMPO_ESPERA_MS);
             byte[] trama = ConexionLocal.TRAMA_PROXY.leer(s.getInputStream());
             byte[] json = autenticacion.verificar(trama);
-            MensajeRed peticion = JsonRed.leerPing(json);
-            
+            MensajeRed peticion = JsonRed.leer(json);
+
             RespuestaRed respuesta = despachador.atender(peticion);
             ConexionLocal.TRAMA_JSON.escribir(s.getOutputStream(),
                     JsonRed.escribir(respuesta));
-            
-        } catch (SocketTimeoutException e){
-           registrarRechazo("TIEMPO_AGOTADO", "Conexión sin datos desde: " + origen);
+
+        } catch (SocketTimeoutException e) {
+            registrarRechazo("TIEMPO_AGOTADO", "Conexión sin datos desde: " + origen);
         } catch (IOException | RuntimeException e) {
-            registrarRechazo("PETICION_RECHAZADA", "Trama inválida o no autenticada"
-                    + "desde " + origen);
+            registrarRechazo("PETICION_RECHAZADA", "Trama inválida o no autenticada desde " + origen);
         }
     }
-    
+
     private void registrarRechazo(String evento, String detalle) {
         try {
             bitacora.registrar(evento, null, detalle);
