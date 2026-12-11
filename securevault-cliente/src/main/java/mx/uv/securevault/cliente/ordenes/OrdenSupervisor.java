@@ -7,8 +7,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Base64;
+import com.google.gson.JsonObject;
 import mx.uv.securevault.cliente.util.ColumnasVista;
 import mx.uv.securevault.common.seguridad.HashSHA256;
+import mx.uv.securevault.common.seguridad.Memoria;
 
 /**
  *
@@ -17,6 +20,9 @@ import mx.uv.securevault.common.seguridad.HashSHA256;
 public final class OrdenSupervisor {
     public enum TipoDecision { APROBADA, RECHAZADA }
     private String fechaDecision;
+    private TipoDecision decision;
+    private int supervisorDecision;
+    private byte[] firmaDecision;
     private final int id;
     private final int solicitanteId;
     private final String solicitante;
@@ -155,6 +161,9 @@ public final class OrdenSupervisor {
         if (!"PENDIENTE".equals(estado) || hashFirma == null) {
             throw new IllegalArgumentException("La orden debe estar pendiente y su firma verificada por Core.");
         }
+        limpiarDecision();
+        this.decision = decision;
+        supervisorDecision = supervisorId;
         fechaDecision = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss")
                 .withZone(ZoneOffset.UTC).format(Instant.now());
         String cadena = id + "|" + decision.name() + "|" + hashFirma + "|" + supervisorId + "|" + fechaDecision;
@@ -164,5 +173,41 @@ public final class OrdenSupervisor {
 
     public String getFechaDecision() {
         return fechaDecision;
+    }
+
+    public TipoDecision getDecision() {
+        return decision;
+    }
+
+    public boolean tieneFirmaDecision() {
+        boolean firmada = firmaDecision != null;
+        return firmada;
+    }
+
+    public void establecerFirmaDecision(byte[] firma) {
+        if (decision == null || fechaDecision == null || firma == null || firma.length == 0) {
+            throw new IllegalStateException("Prepara la decisión antes de firmarla.");
+        }
+        Memoria.limpiar(firmaDecision);
+        firmaDecision = firma.clone();
+    }
+
+    JsonObject datosDecision(int supervisorId) {
+        if (firmaDecision == null || supervisorId != supervisorDecision || decision == null) {
+            throw new IllegalStateException("La decisión debe estar firmada por el Supervisor conectado.");
+        }
+        JsonObject datos = new JsonObject();
+        datos.addProperty("idOrden", id);
+        datos.addProperty("fechaHora", fechaDecision);
+        datos.addProperty("firma", Base64.getEncoder().encodeToString(firmaDecision));
+        return datos;
+    }
+
+    public void limpiarDecision() {
+        Memoria.limpiar(firmaDecision);
+        firmaDecision = null;
+        fechaDecision = null;
+        decision = null;
+        supervisorDecision = 0;
     }
 }

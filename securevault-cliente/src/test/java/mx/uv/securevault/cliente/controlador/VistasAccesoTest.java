@@ -4,6 +4,9 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.Optional;
+import javafx.stage.Window;
+import mx.uv.securevault.cliente.vista.DialogosCliente;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,6 +49,7 @@ public class VistasAccesoTest {
     private Scene escena;
     private FXMLLoginController control;
     private FXMLOperadorController operador;
+    private FXMLSupervisorController supervisor;
 
     @BeforeClass
     public static void preparar() throws Exception {
@@ -334,7 +338,7 @@ public class VistasAccesoTest {
     }
 
     @Test
-    public void supervisorConsultaDetalleRespaldosYPermiteCancelarLaPreparacionMfa() throws Exception {
+    public void supervisorConsultaDetalleYActualizaSinReutilizarElDetalleAnterior() throws Exception {
         AtomicReference<FXMLSupervisorController> referencia = new AtomicReference<>();
         try (SesionCliente sesion = new SesionCliente(
                 ProxyAccesoPrueba.datosSesion("persona-prueba", RolCliente.SUPERVISOR))) {
@@ -375,18 +379,274 @@ public class VistasAccesoTest {
                 assertTrue(((Label) escena.lookup("#firmaSolicitante")).getText().contains("verificada por Core"));
                 documentos.getSelectionModel().select(0);
                 assertFalse(escena.lookup("#descargar").isDisabled());
-                supervisor.prepararConfirmacion(OrdenSupervisor.TipoDecision.APROBADA);
-                assertTrue(escena.lookup("#confirmacion").isVisible());
-                ((Button) escena.lookup("#digito-4")).fire();
-                supervisor.cancelarConfirmacion();
-                assertFalse(escena.lookup("#confirmacion").isVisible());
-                assertEquals("", ((Label) escena.lookup("#codigo-mfa")).getText());
-                assertTrue(escena.lookup("#aprobar").isDisabled());
+                assertFalse(escena.lookup("#aprobar").isDisabled());
+                assertFalse(escena.lookup("#rechazar").isDisabled());
                 supervisor.actualizarOrdenes();
                 assertTrue(((TextArea) escena.lookup("#detalle")).getText().isEmpty());
                 assertTrue(escena.lookup("#descargar").isDisabled());
             }
         });
+    }
+
+    private void crearSupervisor(ProxySupervisorPrueba remoto, SesionCliente sesion) throws Exception {
+        ejecutarFx(new Runnable() {
+            @Override public void run() {
+                supervisor = (FXMLSupervisorController) cargarVista("FXMLSupervisor.fxml");
+                supervisor.configurarServicio(remoto.servicio());
+                supervisor.configurarFirma(firmadorSupervisor(remoto));
+                supervisor.configurarSesion(sesion, new Runnable() {
+                    @Override public void run() { }
+                });
+            }
+        });
+        esperarSupervisor(supervisor);
+        seleccionarOrdenSupervisor();
+    }
+
+    private void seleccionarOrdenSupervisor() throws Exception {
+        ejecutarFx(new Runnable() {
+            @Override public void run() {
+                ((javafx.scene.control.TableView<?>) escena.lookup("#tabla")).getSelectionModel().select(0);
+            }
+        });
+        esperarSupervisor(supervisor);
+    }
+
+    private DialogosCliente.Firmador firmadorSupervisor(ProxySupervisorPrueba remoto) {
+        DialogosCliente.Firmador firmador = new DialogosCliente.Firmador() {
+            @Override
+            public Optional<byte[]> firmar(Window propietario, String usuario, byte[] datos) {
+                assertTrue(supervisor.estaOcupado());
+                Optional<byte[]> firma = Optional.of(remoto.firmar(datos));
+                return firma;
+            }
+        };
+        return firmador;
+    }
+
+    private void solicitarDecision(String boton) throws Exception {
+        ejecutarFx(new Runnable() {
+            @Override public void run() {
+                assertFalse(escena.lookup(boton).isDisabled());
+                ((Button) escena.lookup(boton)).fire();
+            }
+        });
+        esperarSupervisor(supervisor);
+    }
+
+    private void confirmarDecision(String codigo) throws Exception {
+        ejecutarFx(new Runnable() {
+            @Override public void run() {
+                for (char digito : codigo.toCharArray()) {
+                    ((Button) escena.lookup("#digito-" + digito)).fire();
+                }
+                assertFalse(escena.lookup("#firmarDecision").isDisabled());
+                ((Button) escena.lookup("#firmarDecision")).fire();
+            }
+        });
+        esperarSupervisor(supervisor);
+    }
+
+    @Test
+    public void supervisorApruebaYRechazaConCodigoYFirmaSinPermitirOtraResolucion() throws Exception {
+        for (OrdenSupervisor.TipoDecision tipo : OrdenSupervisor.TipoDecision.values()) {
+            try (ProxySupervisorPrueba remoto = new ProxySupervisorPrueba();
+                    SesionCliente sesion = new SesionCliente(
+                            ProxyAccesoPrueba.datosSesion("supervisor_prueba", RolCliente.SUPERVISOR))) {
+                crearSupervisor(remoto, sesion);
+                try {
+                    String boton = "#aprobar";
+                    if (tipo == OrdenSupervisor.TipoDecision.RECHAZADA) {
+                        boton = "#rechazar";
+                    }
+                    solicitarDecision(boton);
+                    confirmarDecision("482913");
+                    ejecutarFx(new Runnable() {
+                        @Override public void run() {
+                            assertTrue(((Label) escena.lookup("#estado")).getText().contains("confirmada: " + tipo.name()));
+                            assertFalse(escena.lookup("#confirmacion").isVisible());
+                            assertEquals("", ((Label) escena.lookup("#codigo-mfa")).getText());
+                            assertTrue(escena.lookup("#aprobar").isDisabled());
+                            assertTrue(escena.lookup("#rechazar").isDisabled());
+                        }
+                    });
+                    assertEquals(1, remoto.codigosEnviados);
+                    assertEquals(1, remoto.firmasSolicitadas);
+                    assertEquals(1, remoto.decisionesRecibidas);
+                } finally {
+                    ejecutarFx(supervisor::limpiar);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void supervisorCorrigePinSinAbrirOtraVezLaFirmaNiSolicitarOtroCorreo() throws Exception {
+        try (ProxySupervisorPrueba remoto = new ProxySupervisorPrueba();
+                SesionCliente sesion = new SesionCliente(
+                        ProxyAccesoPrueba.datosSesion("supervisor_prueba", RolCliente.SUPERVISOR))) {
+            crearSupervisor(remoto, sesion);
+            try {
+                solicitarDecision("#aprobar");
+                confirmarDecision("000000");
+                ejecutarFx(new Runnable() {
+                    @Override public void run() {
+                        assertTrue(((Label) escena.lookup("#estado")).getText().contains("Intentos restantes"));
+                        assertEquals("Confirmar decisión", ((Button) escena.lookup("#firmarDecision")).getText());
+                        assertEquals("", ((Label) escena.lookup("#codigo-mfa")).getText());
+                    }
+                });
+                confirmarDecision("482913");
+                assertEquals("APROBADA", remoto.estadoOrden);
+                assertEquals(1, remoto.codigosEnviados);
+                assertEquals(1, remoto.firmasSolicitadas);
+                assertEquals(2, remoto.decisionesRecibidas);
+            } finally {
+                ejecutarFx(supervisor::limpiar);
+            }
+        }
+    }
+
+    @Test
+    public void supervisorCancelaLaFirmaYElMfaSinEnviarUnaDecision() throws Exception {
+        try (ProxySupervisorPrueba remoto = new ProxySupervisorPrueba();
+                SesionCliente sesion = new SesionCliente(
+                        ProxyAccesoPrueba.datosSesion("supervisor_prueba", RolCliente.SUPERVISOR))) {
+            crearSupervisor(remoto, sesion);
+            try {
+                solicitarDecision("#rechazar");
+                ejecutarFx(new Runnable() {
+                    @Override public void run() {
+                        supervisor.configurarFirma(new DialogosCliente.Firmador() {
+                            @Override public Optional<byte[]> firmar(Window propietario, String usuario, byte[] datos) {
+                                return Optional.empty();
+                            }
+                        });
+                    }
+                });
+                confirmarDecision("482913");
+                ejecutarFx(new Runnable() {
+                    @Override public void run() {
+                        assertTrue(((Label) escena.lookup("#estado")).getText().contains("Firma cancelada"));
+                        assertTrue(escena.lookup("#confirmacion").isVisible());
+                        supervisor.cancelarConfirmacion();
+                        assertFalse(escena.lookup("#confirmacion").isVisible());
+                        assertFalse(escena.lookup("#aprobar").isDisabled());
+                        assertEquals("", ((Label) escena.lookup("#codigo-mfa")).getText());
+                    }
+                });
+                assertEquals("PENDIENTE", remoto.estadoOrden);
+                assertEquals(0, remoto.decisionesRecibidas);
+            } finally {
+                ejecutarFx(supervisor::limpiar);
+            }
+        }
+    }
+
+    @Test
+    public void supervisorConsultaElEstadoTrasPerderLaRespuestaSinReenviarElPin() throws Exception {
+        try (ProxySupervisorPrueba remoto = new ProxySupervisorPrueba();
+                SesionCliente sesion = new SesionCliente(
+                        ProxyAccesoPrueba.datosSesion("supervisor_prueba", RolCliente.SUPERVISOR))) {
+            crearSupervisor(remoto, sesion);
+            try {
+                remoto.perderRespuestaDecision = true;
+                solicitarDecision("#aprobar");
+                confirmarDecision("482913");
+                ejecutarFx(new Runnable() {
+                    @Override public void run() {
+                        assertTrue(((Label) escena.lookup("#estado")).getText().contains("Actualiza las órdenes"));
+                        assertTrue(escena.lookup("#aprobar").isDisabled());
+                        assertFalse(escena.lookup("#confirmacion").isVisible());
+                        supervisor.actualizarOrdenes();
+                    }
+                });
+                esperarSupervisor(supervisor);
+                seleccionarOrdenSupervisor();
+                ejecutarFx(new Runnable() {
+                    @Override public void run() {
+                        assertTrue(((TextArea) escena.lookup("#detalle")).getText().contains("Estado: APROBADA"));
+                        assertTrue(escena.lookup("#aprobar").isDisabled());
+                    }
+                });
+                assertEquals(1, remoto.decisionesRecibidas);
+            } finally {
+                ejecutarFx(supervisor::limpiar);
+            }
+        }
+    }
+
+    @Test
+    public void supervisorPermiteSolicitarOtroCodigoCuandoVenceElAnterior() throws Exception {
+        try (ProxySupervisorPrueba remoto = new ProxySupervisorPrueba();
+                SesionCliente sesion = new SesionCliente(
+                        ProxyAccesoPrueba.datosSesion("supervisor_prueba", RolCliente.SUPERVISOR))) {
+            crearSupervisor(remoto, sesion);
+            try {
+                remoto.vigenciaCodigo = 1;
+                solicitarDecision("#aprobar");
+                esperarCodigoVencido();
+                remoto.vigenciaCodigo = 120;
+                solicitarDecision("#reenviarCodigo");
+                ejecutarFx(new Runnable() {
+                    @Override public void run() {
+                        assertFalse(escena.lookup("#firmarDecision").isDisabled());
+                        assertTrue(((Label) escena.lookup("#correoConfirmacion")).getText().contains("s***@ejemplo.test"));
+                    }
+                });
+                assertEquals(2, remoto.codigosEnviados);
+                assertEquals(0, remoto.decisionesRecibidas);
+            } finally {
+                ejecutarFx(supervisor::limpiar);
+            }
+        }
+    }
+
+    private void esperarCodigoVencido() throws Exception {
+        AtomicBoolean vencido = new AtomicBoolean();
+        for (int intento = 0; intento < 200 && !vencido.get(); intento++) {
+            ejecutarFx(new Runnable() {
+                @Override public void run() {
+                    vencido.set(escena.lookup("#firmarDecision").isDisabled()
+                            && ((Label) escena.lookup("#estado")).getText().contains("expiró"));
+                }
+            });
+            if (!vencido.get()) {
+                Thread.sleep(25);
+            }
+        }
+        assertTrue("No se actualizó el vencimiento del código", vencido.get());
+    }
+
+    @Test
+    public void supervisorBloqueaBotonesDeOrdenPropiaAlteradaOResuelta() throws Exception {
+        for (int caso = 0; caso < 3; caso++) {
+            try (ProxySupervisorPrueba remoto = new ProxySupervisorPrueba();
+                    SesionCliente sesion = new SesionCliente(
+                            ProxyAccesoPrueba.datosSesion("supervisor_prueba", RolCliente.SUPERVISOR))) {
+                if (caso == 0) {
+                    remoto.operadorId = sesion.getIdUsuario();
+                } else if (caso == 1) {
+                    remoto.firmaValida = false;
+                } else {
+                    remoto.estadoOrden = "APROBADA";
+                }
+                crearSupervisor(remoto, sesion);
+                try {
+                    ejecutarFx(new Runnable() {
+                        @Override public void run() {
+                            assertTrue(escena.lookup("#aprobar").isDisabled());
+                            assertTrue(escena.lookup("#rechazar").isDisabled());
+                            supervisor.prepararConfirmacion(OrdenSupervisor.TipoDecision.APROBADA);
+                            assertFalse(escena.lookup("#confirmacion").isVisible());
+                        }
+                    });
+                    assertEquals(0, remoto.codigosEnviados);
+                } finally {
+                    ejecutarFx(supervisor::limpiar);
+                }
+            }
+        }
     }
 
     private void esperarSupervisor(FXMLSupervisorController supervisor) throws Exception {

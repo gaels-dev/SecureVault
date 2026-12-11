@@ -39,8 +39,8 @@
             </TableView>
             <Button fx:id="descargar" text="Descargar seleccionado" disable="true" onAction="#descargarSeleccionado"/>
             <HBox spacing="10">
-                <Button fx:id="aprobar" text="Aprobar" disable="true"/>
-                <Button fx:id="rechazar" text="Rechazar" disable="true"/>
+                <Button fx:id="aprobar" text="Aprobar" disable="true" onAction="#aprobarOrden"/>
+                <Button fx:id="rechazar" text="Rechazar" disable="true" onAction="#rechazarOrden"/>
             </HBox>
             <VBox fx:id="confirmacion" spacing="8" visible="false">
                 <Label fx:id="tituloConfirmacion" style="-fx-font-weight: bold;"/>
@@ -49,8 +49,8 @@
                 <Label fx:id="vigenciaConfirmacion" wrapText="true"/>
                 <fx:include fx:id="teclado" source="FXMLTecladoMfa.fxml"/>
                 <HBox spacing="10">
-                    <Button fx:id="reenviarCodigo" text="Reenviar código" disable="true"/>
-                    <Button fx:id="firmarDecision" text="Desbloquear llave y firmar decisión" disable="true"/>
+                    <Button fx:id="reenviarCodigo" text="Reenviar código" disable="true" onAction="#solicitarCodigo"/>
+                    <Button fx:id="firmarDecision" text="Desbloquear llave y firmar decisión" disable="true" onAction="#firmarDecision"/>
                     <Button text="Cancelar" onAction="#cancelarConfirmacion"/>
                 </HBox>
             </VBox>

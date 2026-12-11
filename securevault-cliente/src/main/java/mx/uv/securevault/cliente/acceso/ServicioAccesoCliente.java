@@ -55,12 +55,11 @@ public final class ServicioAccesoCliente {
 
     public SesionCliente verificar(IntentoMfa intento, char[] codigo) throws IOException, OperacionException {
         try {
-            if (intento == null || !codigoValido(codigo)) {
+            if (intento == null) {
                 throw new OperacionException("DATOS_INVALIDOS", "Ingresa los seis dígitos del código.");
             }
             try (PeticionConSecretos peticion = new PeticionConSecretos(TipoAccion.VERIFICAR_MFA, new JsonObject())) {
-                peticion.agregar("tokenMfa", intento.copiarToken());
-                peticion.agregar("codigo", codigo);
+                intento.autorizar(peticion, codigo);
                 RespuestaRed respuesta = enviar(peticion);
                 JsonObject recibidos = DatosRespuesta.comprobar(respuesta);
                 SesionCliente sesion = new SesionCliente(recibidos);
@@ -97,18 +96,6 @@ public final class ServicioAccesoCliente {
         }
         RespuestaRed respuesta = conexion.enviar(peticion);
         return respuesta;
-    }
-
-    private boolean codigoValido(char[] codigo) {
-        if (codigo == null || codigo.length != 6) {
-            return false;
-        }
-        for (char digito : codigo) {
-            if (digito < '0' || digito > '9') {
-                return false;
-            }
-        }
-        return true;
     }
 
     private String cierreSinConfirmar() {

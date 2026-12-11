@@ -6,6 +6,8 @@ import java.util.List;
 import mx.uv.securevault.cliente.acceso.ProxyAccesoPrueba;
 import mx.uv.securevault.cliente.acceso.RolCliente;
 import mx.uv.securevault.cliente.acceso.SesionCliente;
+import mx.uv.securevault.cliente.acceso.IntentoMfa;
+import mx.uv.securevault.common.seguridad.Memoria;
 import mx.uv.securevault.cliente.util.OperacionException;
 import mx.uv.securevault.common.red.TipoAccion;
 import org.junit.Rule;
@@ -110,5 +112,111 @@ public class ServicioSupervisorClienteTest {
     private SesionCliente sesion(RolCliente rol) throws OperacionException {
         SesionCliente sesion = new SesionCliente(ProxyAccesoPrueba.datosSesion("supervisor_prueba", rol));
         return sesion;
+    }
+
+    @Test
+    public void apruebaYRechazaConMfaFirmaYContratoDeCorePorCanalCifrado() throws Exception {
+        for (OrdenSupervisor.TipoDecision tipo : OrdenSupervisor.TipoDecision.values()) {
+            try (ProxySupervisorPrueba proxy = new ProxySupervisorPrueba();
+                    SesionCliente sesion = sesion(RolCliente.SUPERVISOR)) {
+                ServicioSupervisorCliente servicio = proxy.servicio();
+                OrdenSupervisor orden = servicio.detalle(sesion, 51);
+                try (IntentoMfa intento = servicio.solicitarMfa(sesion, orden, tipo)) {
+                    firmar(proxy, orden, tipo);
+                    char[] codigo = new char[]{'4', '8', '2', '9', '1', '3'};
+                    assertEquals(tipo.name(), servicio.resolver(sesion, orden, intento, codigo));
+                    assertArrayEquals(new char[6], codigo);
+                    assertEquals(0, intento.segundosRestantes());
+                    assertEquals(tipo.name(), proxy.estadoOrden);
+                    assertEquals(1, proxy.codigosEnviados);
+                    assertEquals(1, proxy.decisionesRecibidas);
+                } finally {
+                    orden.limpiarDecision();
+                }
+            }
+        }
+    }
+
+    @Test
+    public void permiteCorregirPinSinSolicitarOtroCodigoNiCambiarLaFirma() throws Exception {
+        try (ProxySupervisorPrueba proxy = new ProxySupervisorPrueba();
+                SesionCliente sesion = sesion(RolCliente.SUPERVISOR)) {
+            ServicioSupervisorCliente servicio = proxy.servicio();
+            OrdenSupervisor orden = servicio.detalle(sesion, 51);
+            try (IntentoMfa intento = servicio.solicitarMfa(sesion, orden, OrdenSupervisor.TipoDecision.APROBADA)) {
+                firmar(proxy, orden, OrdenSupervisor.TipoDecision.APROBADA);
+                char[] incorrecto = new char[]{'0', '0', '0', '0', '0', '0'};
+                OperacionException error = assertThrows(OperacionException.class,
+                        () -> servicio.resolver(sesion, orden, intento, incorrecto));
+                assertEquals("CODIGO_INVALIDO", error.getCodigo());
+                assertArrayEquals(new char[6], incorrecto);
+                assertTrue(orden.tieneFirmaDecision());
+                assertEquals("APROBADA", servicio.resolver(sesion, orden, intento,
+                        new char[]{'4', '8', '2', '9', '1', '3'}));
+                assertEquals(1, proxy.codigosEnviados);
+            } finally {
+                orden.limpiarDecision();
+            }
+        }
+    }
+
+    @Test
+    public void respuestaPerdidaOIncompatibleNoSePresentaComoDecisionConfirmada() throws Exception {
+        for (boolean perder : new boolean[]{true, false}) {
+            try (ProxySupervisorPrueba proxy = new ProxySupervisorPrueba();
+                    SesionCliente sesion = sesion(RolCliente.SUPERVISOR)) {
+                ServicioSupervisorCliente servicio = proxy.servicio();
+                OrdenSupervisor orden = servicio.detalle(sesion, 51);
+                try (IntentoMfa intento = servicio.solicitarMfa(sesion, orden, OrdenSupervisor.TipoDecision.APROBADA)) {
+                    firmar(proxy, orden, OrdenSupervisor.TipoDecision.APROBADA);
+                    proxy.perderRespuestaDecision = perder;
+                    proxy.respuestaDecisionInvalida = !perder;
+                    char[] codigo = new char[]{'4', '8', '2', '9', '1', '3'};
+                    if (perder) {
+                        assertThrows(IOException.class, () -> servicio.resolver(sesion, orden, intento, codigo));
+                    } else {
+                        OperacionException error = assertThrows(OperacionException.class,
+                                () -> servicio.resolver(sesion, orden, intento, codigo));
+                        assertEquals("RESPUESTA_INVALIDA", error.getCodigo());
+                    }
+                    assertArrayEquals(new char[6], codigo);
+                    assertEquals("PENDIENTE", orden.getEstado());
+                    assertEquals("APROBADA", servicio.detalle(sesion, 51).getEstado());
+                    assertEquals(1, proxy.decisionesRecibidas);
+                } finally {
+                    orden.limpiarDecision();
+                }
+            }
+        }
+    }
+
+    @Test
+    public void bloqueaOrdenPropiaYFirmaInvalidaAntesDeSolicitarMfa() throws Exception {
+        try (ProxySupervisorPrueba proxy = new ProxySupervisorPrueba();
+                SesionCliente sesion = sesion(RolCliente.SUPERVISOR)) {
+            ServicioSupervisorCliente servicio = proxy.servicio();
+            proxy.operadorId = sesion.getIdUsuario();
+            OrdenSupervisor propia = servicio.detalle(sesion, 51);
+            OperacionException error = assertThrows(OperacionException.class,
+                    () -> servicio.solicitarMfa(sesion, propia, OrdenSupervisor.TipoDecision.APROBADA));
+            assertEquals("MISMO_USUARIO", error.getCodigo());
+            proxy.operadorId = 8;
+            proxy.firmaValida = false;
+            OrdenSupervisor alterada = servicio.detalle(sesion, 51);
+            assertThrows(OperacionException.class,
+                    () -> servicio.solicitarMfa(sesion, alterada, OrdenSupervisor.TipoDecision.RECHAZADA));
+            assertEquals(0, proxy.codigosEnviados);
+        }
+    }
+
+    private void firmar(ProxySupervisorPrueba proxy, OrdenSupervisor orden, OrdenSupervisor.TipoDecision tipo) {
+        byte[] datos = orden.prepararDecision(tipo, 65);
+        byte[] firma = proxy.firmar(datos);
+        try {
+            orden.establecerFirmaDecision(firma);
+        } finally {
+            Memoria.limpiar(datos);
+            Memoria.limpiar(firma);
+        }
     }
 }
