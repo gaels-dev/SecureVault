@@ -13,15 +13,18 @@ import javafx.application.Application;
 import javafx.concurrent.Task;
 import javafx.concurrent.WorkerStateEvent;
 import javafx.event.ActionEvent;
+import javafx.geometry.Rectangle2D;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.stage.Stage;
+import javafx.stage.Screen;
 import javafx.stage.WindowEvent;
 import javafx.util.Duration;
 import mx.uv.securevault.cliente.acceso.ServicioAccesoCliente;
+import mx.uv.securevault.cliente.acceso.RolCliente;
 import mx.uv.securevault.cliente.acceso.SesionCliente;
 import mx.uv.securevault.cliente.controlador.FXMLAuditorController;
 import mx.uv.securevault.cliente.controlador.FXMLLoginController;
@@ -131,7 +134,7 @@ public final class SecurevaultCliente extends Application {
         FXMLLoader carga = cargar("FXMLLogin.fxml");
         Parent contenido = carga.load();
         controlLogin = carga.getController();
-        login = new Scene(contenido, 440, 560);
+        login = new Scene(contenido, 500, 460);
         controlLogin.configurar(servicio, this::abrirPerfil);
         reloj.setCycleCount(Timeline.INDEFINITE);
         ventana.setTitle("SecureVault");
@@ -147,7 +150,14 @@ public final class SecurevaultCliente extends Application {
             FXMLLoader carga = cargar(sesion.getRol().getVista());
             Parent contenido = carga.load();
             configurarPerfil(carga.getController());
-            ventana.setScene(new Scene(contenido, 700, 720));
+            Scene perfil = new Scene(contenido);
+            if (sesion.getRol() == RolCliente.SUPERVISOR) {
+                mostrarVista(perfil, 940, 880);
+            } else if (sesion.getRol() == RolCliente.OFICIAL_SEGURIDAD) {
+                mostrarVista(perfil, 920, 860);
+            } else {
+                mostrarVista(perfil, 760, 880);
+            }
             reloj.playFromStart();
         } catch (IOException | RuntimeException ex) {
             cerrarSesion();
@@ -185,7 +195,15 @@ public final class SecurevaultCliente extends Application {
         controlLogin.limpiarSecretos();
         controlLogin.mostrarError(mensaje);
         login.getRoot().setDisable(false);
-        ventana.setScene(login);
+        mostrarVista(login, 500, 500);
+    }
+
+    private void mostrarVista(Scene vista, int ancho, int alto) {
+        Rectangle2D pantalla = Screen.getPrimary().getVisualBounds();
+        ventana.setScene(vista);
+        ventana.setWidth(Math.min(ancho, pantalla.getWidth()));
+        ventana.setHeight(Math.min(alto, pantalla.getHeight() * 0.9));
+        ventana.centerOnScreen();
     }
 
     private void cerrarSesion() {
