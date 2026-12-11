@@ -8,6 +8,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Locale;
+import mx.uv.securevault.common.seguridad.HashSHA256;
+import mx.uv.securevault.common.seguridad.Memoria;
 
 /**
  *
@@ -18,8 +20,10 @@ public final class DocumentoRespaldo {
     private final String nombre;
     private final long tamanio;
     private final String hash;
+    private final Path ruta;
 
     private DocumentoRespaldo(Path ruta, long tamanio, byte[] huella) {
+        this.ruta = ruta;
         this.nombre = ruta.getFileName().toString();
         this.tamanio = tamanio;
         StringBuilder hexadecimal = new StringBuilder();
@@ -95,6 +99,27 @@ public final class DocumentoRespaldo {
 
     String getHash() {
         return hash;
+    }
+
+    byte[] copiarContenido() throws IOException {
+        byte[] contenido = new byte[(int) tamanio];
+        try (InputStream entrada = Files.newInputStream(ruta)) {
+            int posicion = 0;
+            while (posicion < contenido.length) {
+                int leidos = entrada.read(contenido, posicion, contenido.length - posicion);
+                if (leidos < 0) {
+                    throw new IOException("Un respaldo cambió desde la revisión. Revisa nuevamente la orden.");
+                }
+                posicion += leidos;
+            }
+            if (entrada.read() != -1 || !hash.equals(HashSHA256.calcularHex(contenido))) {
+                throw new IOException("Un respaldo cambió desde la revisión. Revisa nuevamente la orden.");
+            }
+            return contenido;
+        } catch (IOException | RuntimeException ex) {
+            Memoria.limpiar(contenido);
+            throw ex;
+        }
     }
 
     @Override

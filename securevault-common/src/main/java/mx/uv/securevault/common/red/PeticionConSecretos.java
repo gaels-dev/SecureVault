@@ -18,7 +18,11 @@ public final class PeticionConSecretos implements AutoCloseable {
     private boolean cerrada;
 
     public PeticionConSecretos(TipoAccion accion, JsonObject datos) {
-        solicitud = new MensajeRed(UUID.randomUUID().toString(), accion, datos);
+        this(UUID.randomUUID().toString(), accion, datos);
+    }
+
+    public PeticionConSecretos(String idSolicitud, TipoAccion accion, JsonObject datos) {
+        solicitud = new MensajeRed(idSolicitud, accion, datos);
     }
 
     public void agregar(String campo, char[] valor) {

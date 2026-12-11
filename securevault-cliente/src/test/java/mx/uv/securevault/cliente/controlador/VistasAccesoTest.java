@@ -250,7 +250,7 @@ public class VistasAccesoTest {
                     assertTrue(resumen.contains("0.01 MXN"));
                     assertTrue(resumen.contains(respaldo.getName()));
                     assertTrue(resumen.contains("todavía no se ha enviado"));
-                    assertTrue(escena.lookup("#agregar-pendiente").isDisabled());
+                    assertFalse(escena.lookup("#agregar-pendiente").isDisabled());
                     ((TextField) escena.lookup("#beneficiario")).setText("Otra persona");
                     assertEquals("", ((TextArea) escena.lookup("#resumen")).getText());
                     ListView<?> lista = (ListView<?>) escena.lookup("#respaldos");

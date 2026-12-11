@@ -3,6 +3,7 @@ package mx.uv.securevault.cliente.acceso;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import mx.uv.securevault.cliente.configuracion.ConfiguracionCliente;
+import mx.uv.securevault.cliente.util.OperacionException;
 import mx.uv.securevault.common.red.ClienteSeguro;
 import mx.uv.securevault.common.red.PeticionConSecretos;
 import mx.uv.securevault.common.red.RespuestaRed;
@@ -24,11 +25,11 @@ public final class ServicioAccesoCliente {
         this.cliente = cliente;
     }
 
-    public IntentoMfa iniciar(String usuario, char[] contrasenia) throws IOException, AccesoException {
+    public IntentoMfa iniciar(String usuario, char[] contrasenia) throws IOException, OperacionException {
         try {
             if (usuario == null || usuario.trim().isEmpty() || usuario.length() > 30
                     || contrasenia == null || contrasenia.length == 0 || contrasenia.length > 128) {
-                throw new AccesoException("DATOS_INVALIDOS", "Completa el usuario y la contraseña.");
+                throw new OperacionException("DATOS_INVALIDOS", "Completa el usuario y la contraseña.");
             }
             JsonObject datos = new JsonObject();
             datos.addProperty("usuario", usuario.trim());
@@ -44,10 +45,10 @@ public final class ServicioAccesoCliente {
         }
     }
 
-    public SesionCliente verificar(IntentoMfa intento, char[] codigo) throws IOException, AccesoException {
+    public SesionCliente verificar(IntentoMfa intento, char[] codigo) throws IOException, OperacionException {
         try {
             if (intento == null || !codigoValido(codigo)) {
-                throw new AccesoException("DATOS_INVALIDOS", "Ingresa los seis dígitos del código.");
+                throw new OperacionException("DATOS_INVALIDOS", "Ingresa los seis dígitos del código.");
             }
             try (PeticionConSecretos peticion = new PeticionConSecretos(TipoAccion.VERIFICAR_MFA, new JsonObject())) {
                 peticion.agregar("tokenMfa", intento.copiarToken());
@@ -68,7 +69,7 @@ public final class ServicioAccesoCliente {
             peticion.agregar("token", sesion.copiarToken());
             DatosAcceso.comprobar(enviar(peticion));
             return "Sesión cerrada.";
-        } catch (AccesoException ex) {
+        } catch (OperacionException ex) {
             if ("TOKEN_EXPIRADO".equals(ex.getCodigo()) || "TOKEN_REVOCADO".equals(ex.getCodigo())
                     || "TOKEN_INVALIDO".equals(ex.getCodigo())) {
                 return "Sesión cerrada en este equipo.";

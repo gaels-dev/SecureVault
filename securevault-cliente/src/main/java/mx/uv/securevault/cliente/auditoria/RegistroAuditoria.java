@@ -10,15 +10,23 @@ import mx.uv.securevault.cliente.util.ColumnasVista;
 public final class RegistroAuditoria {
     private final long id;
     private final Instant fecha;
-    private final EventoAuditoria evento;
+    private final String evento;
+    private final String usuario;
+    private final String detalle;
 
-    public RegistroAuditoria(long id, Instant fecha, EventoAuditoria evento) {
-        if (id <= 0 || fecha == null || evento == null) {
+    public RegistroAuditoria(long id, Instant fecha, String evento, String usuario, String detalle) {
+        if (id <= 0 || fecha == null || evento == null || evento.trim().isEmpty() || detalle == null) {
             throw new IllegalArgumentException("El registro de bitácora está incompleto.");
         }
         this.id = id;
         this.fecha = fecha;
         this.evento = evento;
+        String identidad = "Sistema";
+        if (usuario != null && !usuario.trim().isEmpty()) {
+            identidad = usuario;
+        }
+        this.usuario = identidad;
+        this.detalle = detalle;
     }
 
     public long getId() { return id; }
@@ -33,7 +41,7 @@ public final class RegistroAuditoria {
         return texto;
     }
 
-    public String getEvento() { return evento.getEvento(); }
-    public String getUsuario() { return evento.getUsuario(); }
-    public String getDetalle() { return evento.getDetalle(); }
+    public String getEvento() { return evento; }
+    public String getUsuario() { return usuario; }
+    public String getDetalle() { return detalle; }
 }

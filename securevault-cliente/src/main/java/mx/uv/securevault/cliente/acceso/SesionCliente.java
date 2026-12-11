@@ -2,6 +2,8 @@ package mx.uv.securevault.cliente.acceso;
 
 import com.google.gson.JsonObject;
 import java.util.Arrays;
+import mx.uv.securevault.cliente.util.OperacionException;
+import mx.uv.securevault.common.red.PeticionConSecretos;
 
 /**
  *
@@ -15,7 +17,7 @@ public final class SesionCliente implements AutoCloseable {
     private final char[] token;
     private boolean cerrada;
 
-    public SesionCliente(JsonObject datos) throws AccesoException {
+    public SesionCliente(JsonObject datos) throws OperacionException {
         idUsuario = DatosAcceso.entero(datos, "idUsuario");
         usuario = DatosAcceso.texto(datos, "usuario");
         vence = DatosAcceso.vencimiento(datos);
@@ -43,6 +45,13 @@ public final class SesionCliente implements AutoCloseable {
     synchronized char[] copiarToken() {
         char[] copia = token.clone();
         return copia;
+    }
+
+    public synchronized void autorizar(PeticionConSecretos peticion) {
+        if (expirada()) {
+            throw new IllegalStateException("La sesión expiró.");
+        }
+        peticion.agregar("token", token.clone());
     }
 
     public synchronized boolean expirada() {
