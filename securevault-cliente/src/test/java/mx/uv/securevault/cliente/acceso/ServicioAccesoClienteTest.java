@@ -1,6 +1,7 @@
 package mx.uv.securevault.cliente.acceso;
 
 import java.io.IOException;
+import mx.uv.securevault.cliente.util.OperacionException;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -51,7 +52,7 @@ public class ServicioAccesoClienteTest {
             try {
                 servicio.verificar(intento, incorrecto);
                 fail("Debió rechazar el código");
-            } catch (AccesoException ex) {
+            } catch (OperacionException ex) {
                 assertEquals("CODIGO_INVALIDO", ex.getCodigo());
                 assertTrue(ex.getMessage().contains("2"));
             }
@@ -66,14 +67,14 @@ public class ServicioAccesoClienteTest {
         try {
             servicio.iniciar("bloqueado", ProxyAccesoPrueba.CONTRASENIA.toCharArray());
             fail("Debió informar el bloqueo");
-        } catch (AccesoException ex) {
+        } catch (OperacionException ex) {
             assertEquals("CUENTA_BLOQUEADA", ex.getCodigo());
         }
         try (IntentoMfa intento = servicio.iniciar("agotado", ProxyAccesoPrueba.CONTRASENIA.toCharArray())) {
             try {
                 servicio.verificar(intento, "482913".toCharArray());
                 fail("Debió informar la expiración");
-            } catch (AccesoException ex) {
+            } catch (OperacionException ex) {
                 assertEquals("CODIGO_EXPIRADO", ex.getCodigo());
             }
         }
@@ -85,14 +86,14 @@ public class ServicioAccesoClienteTest {
         try {
             servicio.iniciar("malformado", ProxyAccesoPrueba.CONTRASENIA.toCharArray());
             fail("Debió rechazar la respuesta incompleta");
-        } catch (AccesoException ex) {
+        } catch (OperacionException ex) {
             assertEquals("RESPUESTA_INVALIDA", ex.getCodigo());
         }
         try (IntentoMfa intento = servicio.iniciar("rol-desconocido", ProxyAccesoPrueba.CONTRASENIA.toCharArray())) {
             try {
                 servicio.verificar(intento, "482913".toCharArray());
                 fail("Debió rechazar el rol");
-            } catch (AccesoException ex) {
+            } catch (OperacionException ex) {
                 assertEquals("RESPUESTA_INVALIDA", ex.getCodigo());
             }
         }

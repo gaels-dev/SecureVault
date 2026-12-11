@@ -7,7 +7,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
-import mx.uv.securevault.cliente.auditoria.EventoAuditoria;
 import mx.uv.securevault.cliente.auditoria.InformeIntegridad;
 import mx.uv.securevault.cliente.auditoria.RegistroAuditoria;
 import mx.uv.securevault.cliente.auditoria.ResultadoRegistro;
@@ -114,7 +113,7 @@ public class PreparacionPerfilesTest {
 
     public static RegistroAuditoria registro(long id) {
         RegistroAuditoria registro = new RegistroAuditoria(id, Instant.parse("2026-12-10T18:00:00Z"),
-                new EventoAuditoria("LOGIN", null, "Acceso registrado"));
+                "LOGIN", null, "Acceso registrado");
         return registro;
     }
 

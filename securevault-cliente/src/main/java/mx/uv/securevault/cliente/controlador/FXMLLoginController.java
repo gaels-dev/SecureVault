@@ -15,11 +15,11 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
-import mx.uv.securevault.cliente.acceso.AccesoException;
 import mx.uv.securevault.cliente.acceso.IntentoMfa;
 import mx.uv.securevault.cliente.acceso.ServicioAccesoCliente;
 import mx.uv.securevault.cliente.acceso.SesionCliente;
 import mx.uv.securevault.cliente.seguridad.EntradaSecreta;
+import mx.uv.securevault.cliente.util.OperacionException;
 
 /**
  *
@@ -174,8 +174,8 @@ public final class FXMLLoginController {
         tareaInicio = null;
         tareaVerificacion = null;
         cambiarOcupado(false);
-        if (fallo instanceof AccesoException) {
-            AccesoException error = (AccesoException) fallo;
+        if (fallo instanceof OperacionException) {
+            OperacionException error = (OperacionException) fallo;
             if ("CODIGO_INVALIDO".equals(error.getCodigo()) && intento != null) {
                 mostrarError(error.getMessage());
                 actualizarVigencia(null);

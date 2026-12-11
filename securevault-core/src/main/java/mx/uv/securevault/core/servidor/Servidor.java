@@ -17,18 +17,22 @@ public class Servidor {
     private final Despachador despachador;
     private final ExecutorService hilos;
     private final Bitacora bitacora;
+    private final String host;
+    private final int puerto;
 
     public Servidor(AutenticacionProxy autenticacion, Bitacora bitacora,
-            Despachador despachador, int numeroHilos) {
+            Despachador despachador, String host, int puerto, int numeroHilos) {
         this.autenticacion = autenticacion;
         this.hilos = Executors.newFixedThreadPool(numeroHilos);
         this.bitacora = bitacora;
         this.despachador = despachador;
+        this.host = host;
+        this.puerto = puerto;
     }
 
     public void iniciar() throws IOException {
-        try (ServerSocket servidor = ConexionLocal.escuchar(ConexionLocal.PUERTO_CORE)) {
-            System.out.println("Core escuchando en el puerto " + ConexionLocal.PUERTO_CORE);
+        try (ServerSocket servidor = ConexionLocal.escuchar(host, puerto)) {
+            System.out.println("Core escuchando en " + host + ":" + puerto);
             
             while (true) {
                 Socket proxy = servidor.accept();

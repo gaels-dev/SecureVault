@@ -44,9 +44,12 @@
                 <Label fx:id="estado" minHeight="20" wrapText="true" />
                 <Label fx:id="etiquetaResumen" text="Resumen de la orden" />
                 <TextArea fx:id="resumen" editable="false" prefRowCount="4" wrapText="true" />
-                <Button fx:id="agregarPendiente" id="agregar-pendiente" text="Firmar y enviar orden"
-                        disable="true"/>
-                <Label text="El envío se habilitará al integrar el registro de órdenes con Core." wrapText="true"/>
+                <HBox spacing="10">
+                    <Button fx:id="agregarPendiente" id="agregar-pendiente" text="Firmar y enviar orden"
+                            disable="true" onAction="#firmarYEnviar"/>
+                    <Button fx:id="editar" text="Volver a editar" disable="true" onAction="#editarRevision"/>
+                </HBox>
+                <Label text="El registro estará confirmado cuando recibas el número de orden." wrapText="true"/>
             </children>
         </VBox>
     </content>

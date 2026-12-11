@@ -2,6 +2,7 @@ package mx.uv.securevault.cliente.acceso;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import mx.uv.securevault.cliente.util.OperacionException;
 import mx.uv.securevault.common.red.RespuestaRed;
 
 /**
@@ -12,7 +13,7 @@ final class DatosAcceso {
     private DatosAcceso() {
     }
 
-    static JsonObject comprobar(RespuestaRed respuesta) throws AccesoException {
+    static JsonObject comprobar(RespuestaRed respuesta) throws OperacionException {
         if (respuesta == null) {
             throw invalida();
         }
@@ -21,7 +22,7 @@ final class DatosAcceso {
             if (error == null) {
                 throw invalida();
             }
-            throw new AccesoException(error.getCodigo(), error.getMensaje());
+            throw new OperacionException(error.getCodigo(), error.getMensaje());
         }
         JsonObject datos = respuesta.getDatos();
         if (datos == null) {
@@ -30,7 +31,7 @@ final class DatosAcceso {
         return datos;
     }
 
-    static String texto(JsonObject datos, String campo) throws AccesoException {
+    static String texto(JsonObject datos, String campo) throws OperacionException {
         JsonElement valor = datos.get(campo);
         if (valor == null || !valor.isJsonPrimitive() || !valor.getAsJsonPrimitive().isString()) {
             throw invalida();
@@ -42,7 +43,7 @@ final class DatosAcceso {
         return texto;
     }
 
-    static int entero(JsonObject datos, String campo) throws AccesoException {
+    static int entero(JsonObject datos, String campo) throws OperacionException {
         JsonElement valor = datos.get(campo);
         if (valor == null || !valor.isJsonPrimitive() || !valor.getAsJsonPrimitive().isNumber()) {
             throw invalida();
@@ -58,7 +59,7 @@ final class DatosAcceso {
         }
     }
 
-    static long vencimiento(JsonObject datos) throws AccesoException {
+    static long vencimiento(JsonObject datos) throws OperacionException {
         int segundos = entero(datos, "expiraEnSegundos");
         if (segundos > 86400) {
             throw invalida();
@@ -67,7 +68,7 @@ final class DatosAcceso {
         return vence;
     }
 
-    static AccesoException invalida() {
-        return new AccesoException("RESPUESTA_INVALIDA", "El servidor devolvió una respuesta incompleta o inválida.");
+    static OperacionException invalida() {
+        return new OperacionException("RESPUESTA_INVALIDA", "El servidor devolvió una respuesta incompleta o inválida.");
     }
 }

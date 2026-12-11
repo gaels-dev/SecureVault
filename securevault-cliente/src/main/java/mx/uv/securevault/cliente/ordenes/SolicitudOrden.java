@@ -1,5 +1,7 @@
 package mx.uv.securevault.cliente.ordenes;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -7,21 +9,26 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import mx.uv.securevault.common.seguridad.Memoria;
 
 /**
  *
  * @author gaels
  */
-public final class SolicitudOrden {
+public final class SolicitudOrden implements AutoCloseable {
     private static final DateTimeFormatter FORMATO = DateTimeFormatter
             .ofPattern("uuuu-MM-dd'T'HH:mm:ss").withZone(ZoneOffset.UTC);
-    private final String idSolicitud = UUID.randomUUID().toString();
-    private final String fechaHora = FORMATO.format(Instant.now());
+    private final String idSolicitud;
+    private String fechaHora;
     private final int operadorId;
     private final DatosOrden datos;
     private final List<DocumentoRespaldo> documentos;
+    private final List<byte[]> contenidos = new ArrayList<>();
+    private byte[] firma;
+    private boolean cerrada;
 
     public SolicitudOrden(int operadorId, DatosOrden datos, List<DocumentoRespaldo> documentos) {
         if (operadorId <= 0 || datos == null) {
@@ -31,8 +38,66 @@ public final class SolicitudOrden {
             throw new IllegalArgumentException("Selecciona entre uno y cinco documentos.");
         }
         this.operadorId = operadorId;
+        this.idSolicitud = UUID.randomUUID().toString();
+        this.fechaHora = FORMATO.format(Instant.now());
         this.datos = datos;
         this.documentos = new ArrayList<>(documentos);
+    }
+
+    public synchronized void prepararFirma() throws IOException {
+        comprobarAbierta();
+        if (firma != null) {
+            throw new IllegalStateException("La solicitud ya está firmada; conserva su contenido para el envío.");
+        }
+        descartarFirma();
+        contenidos.addAll(copiarDocumentos());
+        fechaHora = FORMATO.format(Instant.now());
+    }
+
+    public synchronized void establecerFirma(byte[] firma) {
+        comprobarAbierta();
+        if (firma == null || firma.length == 0 || this.firma != null || contenidos.isEmpty()) {
+            throw new IllegalArgumentException("Prepara los documentos antes de firmar la solicitud.");
+        }
+        this.firma = firma.clone();
+    }
+
+    private List<byte[]> copiarDocumentos() throws IOException {
+        List<byte[]> contenidos = new ArrayList<>();
+        try {
+            for (DocumentoRespaldo documento : documentos) {
+                contenidos.add(documento.copiarContenido());
+            }
+            return contenidos;
+        } catch (IOException | RuntimeException ex) {
+            for (byte[] contenido : contenidos) {
+                Memoria.limpiar(contenido);
+            }
+            throw ex;
+        }
+    }
+
+    synchronized JsonObject datosRegistro() {
+        comprobarAbierta();
+        if (firma == null) {
+            throw new IllegalStateException("Firma la solicitud antes de enviarla.");
+        }
+        JsonObject registro = new JsonObject();
+        registro.addProperty("monto", datos.getMonto());
+        registro.addProperty("beneficiario", datos.getBeneficiario());
+        registro.addProperty("descripcion", datos.getDescripcion());
+        registro.addProperty("fechaHora", fechaHora);
+        JsonArray respaldos = new JsonArray();
+        for (byte[] contenido : contenidos) {
+            respaldos.add(Base64.getEncoder().encodeToString(contenido));
+        }
+        registro.add("documentos", respaldos);
+        registro.addProperty("firma", Base64.getEncoder().encodeToString(firma));
+        return registro;
+    }
+
+    int getOperadorId() {
+        return operadorId;
     }
 
     public static List<DocumentoRespaldo> leerDocumentos(List<File> archivos) throws IOException {
@@ -54,7 +119,8 @@ public final class SolicitudOrden {
         return documentos;
     }
 
-    public byte[] datosParaFirma() {
+    public synchronized byte[] datosParaFirma() {
+        comprobarAbierta();
         StringBuilder hashes = new StringBuilder();
         for (DocumentoRespaldo documento : documentos) {
             if (hashes.length() > 0) {
@@ -80,11 +146,37 @@ public final class SolicitudOrden {
         return resumen;
     }
 
-    public String getFechaHora() {
+    public synchronized String getFechaHora() {
         return fechaHora;
     }
 
     public String getIdSolicitud() {
         return idSolicitud;
+    }
+
+    public synchronized boolean estaFirmada() {
+        boolean firmada = !cerrada && firma != null;
+        return firmada;
+    }
+
+    public synchronized void descartarFirma() {
+        for (byte[] contenido : contenidos) {
+            Memoria.limpiar(contenido);
+        }
+        contenidos.clear();
+        Memoria.limpiar(firma);
+        firma = null;
+    }
+
+    private void comprobarAbierta() {
+        if (cerrada) {
+            throw new IllegalStateException("La solicitud ya fue descartada.");
+        }
+    }
+
+    @Override
+    public synchronized void close() {
+        descartarFirma();
+        cerrada = true;
     }
 }

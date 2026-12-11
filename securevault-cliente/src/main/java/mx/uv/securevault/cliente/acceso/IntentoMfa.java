@@ -2,6 +2,7 @@ package mx.uv.securevault.cliente.acceso;
 
 import com.google.gson.JsonObject;
 import java.util.Arrays;
+import mx.uv.securevault.cliente.util.OperacionException;
 
 /**
  *
@@ -12,7 +13,7 @@ public final class IntentoMfa implements AutoCloseable {
     private final String correoOculto;
     private final long vence;
 
-    IntentoMfa(JsonObject datos) throws AccesoException {
+    IntentoMfa(JsonObject datos) throws OperacionException {
         correoOculto = DatosAcceso.texto(datos, "correoOculto");
         vence = DatosAcceso.vencimiento(datos);
         token = DatosAcceso.texto(datos, "tokenMfa").toCharArray();

@@ -7,14 +7,19 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import mx.uv.securevault.common.red.AutenticacionProxy;
+import mx.uv.securevault.common.red.ConexionLocal;
+import mx.uv.securevault.core.auditoria.ServicioAuditoria;
+import mx.uv.securevault.core.autenticacion.GestorCodigosMfa;
 import mx.uv.securevault.core.autenticacion.GestorTokens;
 import mx.uv.securevault.core.autenticacion.ServicioAutenticacion;
 import mx.uv.securevault.core.autenticacion.ServicioCorreo;
 import mx.uv.securevault.core.autenticacion.ServicioSesiones;
 import mx.uv.securevault.core.bd.ConexionBD;
 import mx.uv.securevault.core.bitacora.Bitacora;
+import mx.uv.securevault.core.bitacora.ServicioEventos;
 import mx.uv.securevault.core.config.Configuracion;
 import mx.uv.securevault.core.ordenes.OrdenDAO;
+import mx.uv.securevault.core.ordenes.ServicioDecisiones;
 import mx.uv.securevault.core.ordenes.ServicioOrdenes;
 import mx.uv.securevault.core.seguridad.CifradoBD;
 import mx.uv.securevault.core.servidor.Despachador;
@@ -36,14 +41,26 @@ public final class SecurevaultCore {
             CifradoBD cifrado = new CifradoBD(llaveMaestra());
 
             GestorTokens tokens = new GestorTokens();
-            ServicioAutenticacion servicio = new ServicioAutenticacion(
-                    bd, bitacora, new ServicioCorreo(config), tokens);
+            ServicioCorreo correo = new ServicioCorreo(config);
+            ServicioAutenticacion servicio = new ServicioAutenticacion(bd, bitacora, correo, tokens);
             ServicioSesiones sesiones = new ServicioSesiones(tokens, bd, bitacora);
-            ServicioOrdenes ordenes = new ServicioOrdenes(new OrdenDAO(bd, cifrado), bitacora);
+            OrdenDAO ordenDao = new OrdenDAO(bd, cifrado);
+            ServicioOrdenes ordenes = new ServicioOrdenes(ordenDao, bitacora);
+            ServicioDecisiones decisiones = new ServicioDecisiones(
+                    ordenDao, new GestorCodigosMfa(), correo, bitacora);
+            ServicioAuditoria auditoria = new ServicioAuditoria(bd, ordenDao, bitacora);
+            ServicioEventos eventos = new ServicioEventos(bitacora);
 
-            Despachador despachador = new Despachador(servicio, sesiones, ordenes);
-            bitacora.registrar("SERVIDOR_INICIADO", null, "Core arrancado");
-            new Servidor(autenticacion, bitacora, despachador, 10).iniciar();
+            String host = config.texto("servidor.host", "127.0.0.1");
+            int puerto = config.entero("servidor.puerto", ConexionLocal.PUERTO_CORE, 1, 65535);
+            int hilos = config.entero("servidor.hilos", 10, 1, 100);
+            if (!"127.0.0.1".equals(host) && !"localhost".equals(host)) {
+                System.out.println("Aviso: Core escucha fuera de esta computadora; el canal Proxy-Core no usa TLS");
+            }
+
+            Despachador despachador = new Despachador(servicio, sesiones, ordenes, decisiones, auditoria, eventos);
+            bitacora.registrar("SERVIDOR_INICIADO", null, "Core arrancado en " + host + ":" + puerto);
+            new Servidor(autenticacion, bitacora, despachador, host, puerto, hilos).iniciar();
         } catch (IllegalArgumentException | IllegalStateException ex) {
             System.err.println(ex.getMessage());
             System.exit(1);

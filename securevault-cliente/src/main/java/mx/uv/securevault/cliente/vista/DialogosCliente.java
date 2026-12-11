@@ -14,12 +14,17 @@ import mx.uv.securevault.cliente.controlador.FXMLDesbloquearLlaveController;
  *
  * @author gaels
  */
-public final class DialogoFirma {
-    private DialogoFirma() {
+public final class DialogosCliente {
+    @FunctionalInterface
+    public interface Firmador {
+        Optional<byte[]> firmar(Window propietario, String usuario, byte[] datos) throws IOException;
     }
 
-    public static Optional<byte[]> abrir(Window propietario, String usuario, byte[] datos) throws IOException {
-        FXMLLoader carga = new FXMLLoader(DialogoFirma.class.getResource("/vistas/FXMLDesbloquearLlave.fxml"));
+    private DialogosCliente() {
+    }
+
+    public static Optional<byte[]> firmar(Window propietario, String usuario, byte[] datos) throws IOException {
+        FXMLLoader carga = new FXMLLoader(DialogosCliente.class.getResource("/vistas/FXMLDesbloquearLlave.fxml"));
         Parent contenido = carga.load();
         FXMLDesbloquearLlaveController control = carga.getController();
         Stage ventana = new Stage();
@@ -30,9 +35,17 @@ public final class DialogoFirma {
         control.configurar(ventana, usuario, datos);
         try {
             ventana.showAndWait();
-            return control.resultado();
+            Optional<byte[]> firma = control.resultado();
+            return firma;
         } finally {
             control.limpiar();
         }
+    }
+
+    public static void mostrarConexion(Stage ventana) throws IOException {
+        Parent contenido = FXMLLoader.load(DialogosCliente.class.getResource("/vistas/FXMLConexion.fxml"));
+        ventana.setTitle("SecureVault");
+        ventana.setScene(new Scene(contenido, 360, 140));
+        ventana.show();
     }
 }

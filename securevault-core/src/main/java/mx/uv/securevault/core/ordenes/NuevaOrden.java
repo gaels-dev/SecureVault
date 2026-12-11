@@ -64,11 +64,17 @@ public final class NuevaOrden {
     }
 
     public String cadenaFirmada(int idOperador) {
-        return idOperador + "|" + monto.paraFirma() + "|" + beneficiario.getValor() + "|"
-                + descripcion.getValor() + "|" + fechaHora + "|" + String.join(",", hashes);
+        return cadena(idOperador, monto.paraFirma(), beneficiario.getValor(), descripcion.getValor(),
+                fechaHora, hashes);
     }
 
-    private static String validarFecha(String f) throws DatoInvalidoException {
+    static String cadena(int idOperador, String monto, String beneficiario, String descripcion,
+            String fechaHora, List<String> hashes) {
+        return idOperador + "|" + monto + "|" + beneficiario + "|" + descripcion + "|" + fechaHora
+                + "|" + String.join(",", hashes);
+    }
+
+    static String validarFecha(String f) throws DatoInvalidoException {
         LocalDateTime fecha;
         try {
             fecha = LocalDateTime.parse(f, FORMATO_FECHA);

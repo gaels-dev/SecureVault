@@ -36,6 +36,7 @@ public final class VentanaLogin extends Application {
     private Task<String> cierre;
     private boolean salirAlCerrar;
     private Runnable limpiezaPerfil;
+    private FXMLOperadorController operadorActivo;
 
     @Override
     public void start(Stage ventana) throws IOException {
@@ -69,7 +70,8 @@ public final class VentanaLogin extends Application {
     private void configurarPerfil(Object control) {
         if (control instanceof FXMLOperadorController) {
             FXMLOperadorController operador = (FXMLOperadorController) control;
-            operador.configurarSesion(sesion, this::cerrarSesion);
+            operadorActivo = operador;
+            operador.configurarSesion(sesion, this::cerrarSesion, this::sesionNoValida);
             limpiezaPerfil = operador::limpiar;
         } else if (control instanceof FXMLSupervisorController) {
             FXMLSupervisorController supervisor = (FXMLSupervisorController) control;
@@ -99,6 +101,14 @@ public final class VentanaLogin extends Application {
 
     private void cerrarSesion() {
         if (sesion == null || cierre != null) {
+            return;
+        }
+        if (operacionPendiente()) {
+            operadorActivo.mostrarAviso("Espera a que termine la operación antes de cerrar sesión.");
+            return;
+        }
+        if (operadorActivo != null && !operadorActivo.confirmarCierre()) {
+            salirAlCerrar = false;
             return;
         }
         reloj.stop();
@@ -142,17 +152,25 @@ public final class VentanaLogin extends Application {
     }
 
     private void comprobarSesion(ActionEvent evento) {
-        if (sesion != null && sesion.expirada()) {
+        if (sesion != null && sesion.expirada() && !operacionPendiente()) {
+            String mensaje = "La sesión expiró. Inicia sesión nuevamente.";
+            if (operadorActivo != null && operadorActivo.tieneRegistroSinConfirmar()) {
+                mensaje += " El resultado de la última orden quedó sin confirmar.";
+            }
             sesion.close();
             sesion = null;
-            volverAlLogin("La sesión expiró. Inicia sesión nuevamente.");
+            volverAlLogin(mensaje);
         }
     }
 
     private void solicitarSalida(WindowEvent evento) {
-        if (controlLogin.estaOcupado() || cierre != null) {
+        if (controlLogin.estaOcupado() || cierre != null || operacionPendiente()) {
             evento.consume();
-            controlLogin.mostrarError("Espera a que termine la solicitud para cerrar la aplicación.");
+            if (operacionPendiente()) {
+                operadorActivo.mostrarAviso("Espera a que termine la operación para cerrar la aplicación.");
+            } else {
+                controlLogin.mostrarError("Espera a que termine la solicitud para cerrar la aplicación.");
+            }
         } else if (sesion != null) {
             evento.consume();
             salirAlCerrar = true;
@@ -174,7 +192,7 @@ public final class VentanaLogin extends Application {
         Stage prueba = new Stage();
         prueba.initOwner(ventana);
         try {
-            VentanaPing.mostrar(prueba);
+            DialogosCliente.mostrarConexion(prueba);
         } catch (IOException ex) {
             controlLogin.mostrarError("No se pudo abrir la prueba de conexión.");
         }
@@ -185,5 +203,19 @@ public final class VentanaLogin extends Application {
             limpiezaPerfil.run();
             limpiezaPerfil = null;
         }
+        operadorActivo = null;
+    }
+
+    private boolean operacionPendiente() {
+        boolean pendiente = operadorActivo != null && operadorActivo.estaOcupado();
+        return pendiente;
+    }
+
+    private void sesionNoValida(String mensaje) {
+        if (sesion != null) {
+            sesion.close();
+            sesion = null;
+        }
+        volverAlLogin(mensaje);
     }
 }
