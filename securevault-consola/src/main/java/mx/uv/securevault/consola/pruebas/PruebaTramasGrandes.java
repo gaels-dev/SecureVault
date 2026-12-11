@@ -25,12 +25,6 @@ import mx.uv.securevault.common.seguridad.HashSHA256;
 import mx.uv.securevault.consola.SecurevaultConsola;
 import mx.uv.securevault.consola.config.ConfiguracionProxy;
 
-/**
- * Prueba "hardcodeada" de los límites de trama (acuerdo P-16). Imprime OK / FALLO.
- *
- * Requiere SECUREVAULT_ACCESS_KEY_ID y SECUREVAULT_PSK_BASE64 (como el Proxy).
- * Usa los puertos 15060 y 15061: no toca el proxy ni el Core reales.
- */
 public final class PruebaTramasGrandes {
 
     private static final int MIB = 1024 * 1024;
@@ -77,7 +71,6 @@ public final class PruebaTramasGrandes {
         proxy.start();
         Thread.sleep(500);
 
-        // 1. Orden con 5 documentos de 1 MiB
         JsonObject orden = new JsonObject();
         orden.addProperty("monto", "15000.00");
         JsonArray documentos = new JsonArray();
@@ -98,17 +91,14 @@ public final class PruebaTramasGrandes {
                 r != null && r.isOk() && HashSHA256.calcularHex(json).equals(hashEnCore));
         pausa();
 
-        // 2. JSON exactamente en el límite
         MensajeRed limite = mensajeDeTamano(ConexionLocal.MAX_JSON_BYTES);
         verificar("JSON de exactamente 12 MiB pasa", enviar(config, llaves, limite) != null);
         pausa();
 
-        // 3. Un byte más del límite
         MensajeRed excedido = mensajeDeTamano(ConexionLocal.MAX_JSON_BYTES + 1);
         verificar("JSON de 12 MiB + 1 byte es rechazado por el Proxy", enviar(config, llaves, excedido) == null);
         pausa();
 
-        // 4. Respuesta grande del Core (como un listado con muchas órdenes)
         JsonObject pide = new JsonObject();
         pide.addProperty("respuestaBytes", 3 * MIB);
         RespuestaRed grande = enviar(config, llaves, new MensajeRed(UUID.randomUUID().toString(), TipoAccion.PING, pide));
@@ -116,7 +106,6 @@ public final class PruebaTramasGrandes {
                 grande != null && grande.isOk() && grande.getDatos().get("relleno").getAsString().length() == 3 * MIB);
         pausa();
 
-        // 5. Trama que anuncia más del máximo
         boolean cerro;
         try (Socket s = ConexionLocal.conectar(config.getEscuchaHost(), config.getEscuchaPuerto(), 5000)) {
             DataOutputStream out = new DataOutputStream(s.getOutputStream());
@@ -133,7 +122,6 @@ public final class PruebaTramasGrandes {
         System.exit(fallos > 0 ? 1 : 0);
     }
 
-    /** Arma un LOGIN cuyo JSON mide exactamente {@code bytes}. */
     private static MensajeRed mensajeDeTamano(int bytes) {
         String id = UUID.randomUUID().toString();
         JsonObject vacio = new JsonObject();
@@ -150,7 +138,6 @@ public final class PruebaTramasGrandes {
         return m;
     }
 
-    /** Envía por el canal cifrado. Devuelve la respuesta, o null si el Proxy cerró la conexión. */
     private static RespuestaRed enviar(ConfiguracionProxy config, KeyPair llaves, MensajeRed peticion) {
         CanalSeguro.Sobre sobre = CanalSeguro.cifrarPeticion(JsonRed.escribir(peticion), llaves.getPublic());
         try (Socket s = ConexionLocal.conectar(config.getEscuchaHost(), config.getEscuchaPuerto(), 15_000)) {
