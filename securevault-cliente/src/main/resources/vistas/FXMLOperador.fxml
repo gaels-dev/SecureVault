@@ -18,28 +18,35 @@
         <VBox spacing="8">
             <padding><Insets bottom="24" left="24" right="24" top="24" /></padding>
             <children>
+                <fx:include fx:id="sesion" source="FXMLSesion.fxml"/>
                 <Label id="perfil" style="-fx-font-size: 22px; -fx-font-weight: bold;" text="Operador" />
                 <Label style="-fx-font-weight: bold;" text="Nueva orden" />
                 <Label fx:id="etiquetaMonto" text="Monto (MXN)" />
-                <TextField fx:id="monto" promptText="1250.00" />
+                <TextField fx:id="monto" promptText="De 0.01 a 1000000.00" />
                 <Label fx:id="etiquetaBeneficiario" text="Beneficiario" />
-                <TextField fx:id="beneficiario" />
+                <TextField fx:id="beneficiario" promptText="De 3 a 100 caracteres" />
                 <Label fx:id="etiquetaDescripcion" text="Descripción" />
-                <TextArea fx:id="descripcion" prefRowCount="3" wrapText="true" />
-                <Label text="Documento de respaldo" />
-                <Button onAction="#seleccionarRespaldo" text="Seleccionar archivo" />
-                <Label fx:id="nombreRespaldo" text="Selecciona un PDF, JPG o PNG" wrapText="true" />
+                <TextArea fx:id="descripcion" prefRowCount="3" wrapText="true" promptText="De 1 a 500 caracteres, sin saltos de línea" />
+                <Label text="Documentos de respaldo: PDF, JPG, JPEG o PNG" />
+                <ListView fx:id="respaldos" prefHeight="110">
+                    <placeholder><Label text="Agrega al menos un documento de respaldo." /></placeholder>
+                </ListView>
+                <HBox spacing="10">
+                    <Button fx:id="seleccionar" onAction="#seleccionarRespaldo" text="Agregar documentos" />
+                    <Button fx:id="quitar" onAction="#quitarRespaldo" text="Quitar seleccionado" disable="true" />
+                </HBox>
+                <Label fx:id="nombreRespaldo" text="0 de 5 documentos. Máximo 1 MiB por archivo." wrapText="true" />
                 <HBox spacing="10">
                    <children>
-                       <Button id="revisar-orden" onAction="#revisarOrden" text="Revisar orden" />
-                       <Button id="salir" onAction="#cerrarSesion" text="Cerrar sesión de prueba" />
+                       <Button fx:id="revisar" id="revisar-orden" onAction="#revisarOrden" text="Revisar orden" />
                    </children>
                 </HBox>
                 <Label fx:id="estado" minHeight="20" wrapText="true" />
                 <Label fx:id="etiquetaResumen" text="Resumen de la orden" />
                 <TextArea fx:id="resumen" editable="false" prefRowCount="4" wrapText="true" />
-                <Button fx:id="agregarPendiente" id="agregar-pendiente" text="Firmar y agregar a pendientes de prueba"
-                        disable="true" onAction="#agregarPendiente"/>
+                <Button fx:id="agregarPendiente" id="agregar-pendiente" text="Firmar y enviar orden"
+                        disable="true"/>
+                <Label text="El envío se habilitará al integrar el registro de órdenes con Core." wrapText="true"/>
             </children>
         </VBox>
     </content>

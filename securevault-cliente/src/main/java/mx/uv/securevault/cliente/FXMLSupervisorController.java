@@ -1,7 +1,5 @@
 package mx.uv.securevault.cliente;
 
-import java.io.IOException;
-import java.util.Optional;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.value.ObservableValue;
 import javafx.fxml.FXML;
@@ -23,11 +21,21 @@ public final class FXMLSupervisorController {
     @FXML private Label tituloConfirmacion;
     @FXML private Label estado;
     @FXML private FXMLTecladoMfaController tecladoController;
+    @FXML private FXMLSesionController sesionController;
 
     private BandejaOrdenesDemo bandeja;
     private String usuario;
     private Runnable volver;
     private OrdenDemo.Estado decision;
+
+    void configurarSesion(SesionCliente sesion, Runnable cerrar) {
+        sesionController.configurar(sesion, cerrar);
+        tabla.setDisable(true);
+        tabla.setPlaceholder(new Label("Consulta de órdenes no disponible todavía."));
+        aprobar.setDisable(true);
+        rechazar.setDisable(true);
+        estado.setText("La consulta y resolución de órdenes aún no están disponibles.");
+    }
 
     @FXML
     private void initialize() {
@@ -74,35 +82,8 @@ public final class FXMLSupervisorController {
 
     @FXML
     private void confirmar() {
-        OrdenDemo orden = tabla.getSelectionModel().getSelectedItem();
-        if (orden == null || decision == null || !orden.pendiente()) {
-            cancelarConfirmacion();
-            estado.setText("Selecciona una orden pendiente.");
-            return;
-        }
-        if (!AccesoDemo.validarCodigo(tecladoController.consumir())) {
-            estado.setText("Código de prueba incorrecto.");
-            return;
-        }
-
-        OrdenDemo.Estado resultado = decision;
-        try {
-            Optional<byte[]> firma = DialogoFirma.abrir(estado.getScene().getWindow(),
-                    usuario, orden.datosDecision(resultado, usuario));
-            if (!firma.isPresent()) {
-                estado.setText("Firma cancelada. La orden sigue pendiente.");
-                return;
-            }
-            orden.registrarFirmaSupervisor(firma.get());
-        } catch (IOException ex) {
-            estado.setText("No se pudo abrir el diálogo de firma.");
-            return;
-        }
-        bandeja.resolver(orden, resultado, usuario);
         cancelarConfirmacion();
-        tabla.getSelectionModel().clearSelection();
-        tabla.getItems().setAll(bandeja.pendientes());
-        estado.setText("Estado de la orden: " + resultado.name());
+        estado.setText("La resolución de órdenes aún no está disponible.");
     }
 
     @FXML

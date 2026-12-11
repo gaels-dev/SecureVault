@@ -10,14 +10,21 @@
     <padding><Insets top="24" right="24" bottom="24" left="24"/></padding>
     <children>
         <Label text="Iniciar sesión" style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
-        <Label text="Modo de demostración"/>
-        <Label fx:id="etiquetaUsuario" text="Usuario"/>
-        <TextField fx:id="usuario"/>
-        <Label fx:id="etiquetaContrasenia" text="Contraseña"/>
-        <TextField fx:id="campoContrasenia" id="contrasenia" editable="false"/>
-        <fx:include fx:id="teclado" source="FXMLTecladoMfa.fxml"/>
-        <Button id="entrar" text="Ingresar" defaultButton="true" onAction="#ingresar"/>
+        <VBox fx:id="credenciales" spacing="8">
+            <Label fx:id="etiquetaUsuario" text="Usuario"/>
+            <TextField fx:id="usuario"/>
+            <Label fx:id="etiquetaContrasenia" text="Contraseña"/>
+            <TextField fx:id="campoContrasenia" id="contrasenia" editable="false"/>
+            <Button id="entrar" text="Ingresar" defaultButton="true" onAction="#ingresar"/>
+        </VBox>
+        <VBox fx:id="formularioMfa" spacing="8" visible="false">
+            <Label fx:id="correo" wrapText="true"/>
+            <Label fx:id="vigencia"/>
+            <fx:include fx:id="teclado" source="FXMLTecladoMfa.fxml"/>
+            <Button id="verificar-mfa" text="Verificar" onAction="#verificar"/>
+            <Button id="cancelar-mfa" text="Volver" onAction="#cancelar"/>
+        </VBox>
         <Label fx:id="estado" id="estado-login" minHeight="20" wrapText="true"/>
-        <Button id="abrir-conexion" text="Probar conexión" onAction="#probarConexion"/>
+        <Button fx:id="conexion" id="abrir-conexion" text="Probar conexión" onAction="#probarConexion"/>
     </children>
 </VBox>

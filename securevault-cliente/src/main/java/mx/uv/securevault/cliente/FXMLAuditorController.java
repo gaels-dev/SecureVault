@@ -21,8 +21,17 @@ public final class FXMLAuditorController {
     @FXML private TableColumn<RegistroBitacoraDemo, String> columnaResultado;
     @FXML private Button verificar;
     @FXML private Label estadoIntegridad;
+    @FXML private FXMLSesionController sesionController;
 
     private Runnable volver;
+
+    void configurarSesion(SesionCliente sesion, Runnable cerrar) {
+        sesionController.configurar(sesion, cerrar);
+        verificar.setDisable(true);
+        tablaBitacora.setDisable(true);
+        tablaBitacora.setPlaceholder(new Label("Consulta de bitácora no disponible todavía."));
+        estadoIntegridad.setText("La consulta y verificación de la bitácora aún no están disponibles.");
+    }
 
     @FXML
     private void initialize() {

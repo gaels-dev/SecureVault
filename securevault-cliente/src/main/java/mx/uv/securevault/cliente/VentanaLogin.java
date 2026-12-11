@@ -1,19 +1,31 @@
 package mx.uv.securevault.cliente;
 
 import java.io.IOException;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Application;
+import javafx.concurrent.Task;
+import javafx.concurrent.WorkerStateEvent;
+import javafx.event.ActionEvent;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.Node;
+import javafx.scene.control.Label;
 import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
+import javafx.util.Duration;
 
 public final class VentanaLogin extends Application {
-    private final BandejaOrdenesDemo bandeja = new BandejaOrdenesDemo();
+    private final ServicioAccesoCliente servicio = new ServicioAccesoCliente();
+    private final Timeline reloj = new Timeline(new KeyFrame(Duration.seconds(1), this::comprobarSesion));
     private Stage ventana;
     private Scene login;
     private FXMLLoginController controlLogin;
-    private FXMLSupervisorController supervisor;
+    private SesionCliente sesion;
+    private Task<String> cierre;
+    private boolean salirAlCerrar;
+    private FXMLOperadorController controlOperador;
 
     @Override
     public void start(Stage ventana) throws IOException {
@@ -21,38 +33,39 @@ public final class VentanaLogin extends Application {
         FXMLLoader carga = cargar("FXMLLogin.fxml");
         Parent contenido = carga.load();
         controlLogin = carga.getController();
-        login = new Scene(contenido, 410, 540);
-        controlLogin.configurar(this::abrirPerfil, this::probarConexion);
-
+        login = new Scene(contenido, 440, 560);
+        controlLogin.configurar(servicio, this::abrirPerfil, this::probarConexion);
+        reloj.setCycleCount(Timeline.INDEFINITE);
         ventana.setTitle("SecureVault");
+        ventana.setOnCloseRequest(this::solicitarSalida);
         ventana.setOnHidden(this::limpiarSecretos);
-        volverAlLogin();
+        volverAlLogin("");
         ventana.show();
     }
 
-    private void abrirPerfil(AccesoDemo.Rol rol) {
+    private void abrirPerfil(SesionCliente nueva) {
+        sesion = nueva;
         try {
-            if (rol == AccesoDemo.Rol.OPERADOR) {
-                FXMLLoader carga = cargar("FXMLOperador.fxml");
-                Parent contenido = carga.load();
-                FXMLOperadorController control = carga.getController();
-                control.configurar(bandeja, rol.getUsuarioDemo(), this::volverAlLogin);
-                ventana.setScene(new Scene(contenido, 520, 650));
-            } else if (rol == AccesoDemo.Rol.SUPERVISOR) {
-                FXMLLoader carga = cargar("FXMLSupervisor.fxml");
-                Parent contenido = carga.load();
-                supervisor = carga.getController();
-                supervisor.configurar(bandeja, rol.getUsuarioDemo(), this::volverAlLogin);
-                ventana.setScene(new Scene(contenido, 565, 720));
-            } else {
-                FXMLLoader carga = cargar("FXMLAuditor.fxml");
-                Parent contenido = carga.load();
-                FXMLAuditorController control = carga.getController();
-                control.configurar(bandeja.bitacora(), this::volverAlLogin);
-                ventana.setScene(new Scene(contenido, 680, 435));
-            }
-        } catch (IOException ex) {
-            controlLogin.mostrarError("No se pudo abrir la vista del perfil.");
+            FXMLLoader carga = cargar(sesion.getRol().getVista());
+            Parent contenido = carga.load();
+            configurarPerfil(carga.getController());
+            ventana.setScene(new Scene(contenido, 700, 720));
+            reloj.playFromStart();
+        } catch (IOException | RuntimeException ex) {
+            cerrarSesion();
+        }
+    }
+
+    private void configurarPerfil(Object control) {
+        if (control instanceof FXMLOperadorController) {
+            controlOperador = (FXMLOperadorController) control;
+            controlOperador.configurarSesion(sesion, this::cerrarSesion);
+        } else if (control instanceof FXMLSupervisorController) {
+            ((FXMLSupervisorController) control).configurarSesion(sesion, this::cerrarSesion);
+        } else if (control instanceof FXMLAuditorController) {
+            ((FXMLAuditorController) control).configurarSesion(sesion, this::cerrarSesion);
+        } else {
+            throw new IllegalStateException("Vista de sesión inválida");
         }
     }
 
@@ -60,15 +73,85 @@ public final class VentanaLogin extends Application {
         return new FXMLLoader(VentanaLogin.class.getResource("/vistas/" + nombre));
     }
 
-    private void volverAlLogin() {
-        supervisor = null;
+    private void volverAlLogin(String mensaje) {
+        limpiarOperador();
+        reloj.stop();
+        controlLogin.limpiarSecretos();
+        controlLogin.mostrarError(mensaje);
+        login.getRoot().setDisable(false);
         ventana.setScene(login);
     }
 
+    private void cerrarSesion() {
+        if (sesion == null || cierre != null) {
+            return;
+        }
+        reloj.stop();
+        limpiarOperador();
+        final SesionCliente actual = sesion;
+        sesion = null;
+        Node identidad = ventana.getScene().lookup("#identidad-sesion");
+        if (identidad instanceof Label) {
+            ((Label) identidad).setText("Cerrando sesión…");
+        }
+        ventana.getScene().getRoot().setDisable(true);
+        cierre = new Task<String>() {
+            @Override
+            protected String call() {
+                return servicio.cerrar(actual);
+            }
+        };
+        cierre.setOnSucceeded(this::cierreCompletado);
+        cierre.setOnFailed(this::cierreFallido);
+        Thread hilo = new Thread(cierre, "securevault-logout");
+        hilo.setDaemon(true);
+        hilo.start();
+    }
+
+    private void cierreCompletado(WorkerStateEvent evento) {
+        terminarCierre(cierre.getValue());
+    }
+
+    private void cierreFallido(WorkerStateEvent evento) {
+        terminarCierre("Sesión cerrada en este equipo; no se pudo confirmar la revocación en el servidor.");
+    }
+
+    private void terminarCierre(String mensaje) {
+        cierre = null;
+        if (salirAlCerrar) {
+            ventana.setOnCloseRequest(null);
+            ventana.close();
+        } else {
+            volverAlLogin(mensaje);
+        }
+    }
+
+    private void comprobarSesion(ActionEvent evento) {
+        if (sesion != null && sesion.expirada()) {
+            sesion.close();
+            sesion = null;
+            volverAlLogin("La sesión expiró. Inicia sesión nuevamente.");
+        }
+    }
+
+    private void solicitarSalida(WindowEvent evento) {
+        if (controlLogin.estaOcupado() || cierre != null) {
+            evento.consume();
+            controlLogin.mostrarError("Espera a que termine la solicitud para cerrar la aplicación.");
+        } else if (sesion != null) {
+            evento.consume();
+            salirAlCerrar = true;
+            cerrarSesion();
+        }
+    }
+
     private void limpiarSecretos(WindowEvent evento) {
+        limpiarOperador();
+        reloj.stop();
         controlLogin.limpiarSecretos();
-        if (supervisor != null) {
-            supervisor.cancelarConfirmacion();
+        if (sesion != null) {
+            sesion.close();
+            sesion = null;
         }
     }
 
@@ -79,6 +162,13 @@ public final class VentanaLogin extends Application {
             VentanaPing.mostrar(prueba);
         } catch (IOException ex) {
             controlLogin.mostrarError("No se pudo abrir la prueba de conexión.");
+        }
+    }
+
+    private void limpiarOperador() {
+        if (controlOperador != null) {
+            controlOperador.limpiar();
+            controlOperador = null;
         }
     }
 }

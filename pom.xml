@@ -24,10 +24,16 @@
         <maven.compiler.target>1.8</maven.compiler.target>
         <gson.version>2.10.1</gson.version>
         <mysql.version>8.0.33</mysql.version>
+        <junit.version>4.13.2</junit.version>
     </properties>
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>junit</groupId>
+                <artifactId>junit</artifactId>
+                <version>${junit.version}</version>
+            </dependency>
             <dependency>
                 <groupId>mx.uv</groupId>
                 <artifactId>securevault-common</artifactId>
