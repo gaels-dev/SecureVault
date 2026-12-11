@@ -29,6 +29,28 @@ public final class Configuracion {
     public int entero(String clave){
         return Integer.parseInt(texto(clave));
     }
+
+    public String texto(String clave, String porDefecto) {
+        String valor = propiedades.getProperty(clave);
+        return valor == null || valor.trim().isEmpty() ? porDefecto : valor.trim();
+    }
+
+    public int entero(String clave, int porDefecto, int minimo, int maximo) {
+        String valor = propiedades.getProperty(clave);
+        if (valor == null || valor.trim().isEmpty()) {
+            return porDefecto;
+        }
+        int numero;
+        try {
+            numero = Integer.parseInt(valor.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalStateException("La propiedad " + clave + " debe ser un número");
+        }
+        if (numero < minimo || numero > maximo) {
+            throw new IllegalStateException("La propiedad " + clave + " debe estar entre " + minimo + " y " + maximo);
+        }
+        return numero;
+    }
     
     public static String secreto(String variable){
         String valor = System.getenv(variable);

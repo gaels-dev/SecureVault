@@ -2,10 +2,10 @@
 # NetBeans Arguments: ../local/config/servidor.properties
 # Working Directory: carpeta del modulo securevault-core.
 
-# PROPUESTA: C debe conectar estas tres propiedades con el arranque.
-# Actualmente Core usa localhost, puerto 5051 y 10 hilos fijados en codigo.
-# Si Proxy y Core estan juntos, conservar 127.0.0.1.
+# Donde escucha Core. Si faltan, se usan 127.0.0.1, 5051 y 10.
+# Si Proxy y Core estan juntos, conservar 127.0.0.1 (recomendado).
 # Si Proxy esta en otra PC, indicar aqui la IP privada LAN de la PC de Core.
+# Aviso: el canal Proxy-Core va autenticado con HMAC pero sin TLS.
 servidor.host=127.0.0.1
 servidor.puerto=5051
 servidor.hilos=10
@@ -22,5 +22,6 @@ correo.remitente=REEMPLAZAR_POR_CORREO_REAL
 # SECUREVAULT_BD_CONTRASENA
 # SECUREVAULT_TOKEN_SECRETO_BASE64
 # SECUREVAULT_CORREO_CONTRASENA
+# SECUREVAULT_LLAVE_MAESTRA_BASE64  (AES-256 para cifrar ordenes y documentos en la BD)
 # Access Key ID y PSK deben coincidir con Proxy.
 # El secreto de tokens debe ser diferente de la PSK.

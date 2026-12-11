@@ -10,6 +10,7 @@ import mx.uv.securevault.core.autenticacion.ServicioAutenticacion;
 import mx.uv.securevault.core.autenticacion.ServicioSesiones;
 import mx.uv.securevault.core.autenticacion.Sesion;
 import mx.uv.securevault.core.auditoria.ServicioAuditoria;
+import mx.uv.securevault.core.bitacora.ServicioEventos;
 import mx.uv.securevault.core.ordenes.ServicioDecisiones;
 import mx.uv.securevault.core.ordenes.ServicioOrdenes;
 
@@ -24,14 +25,16 @@ public final class Despachador {
     private final ServicioOrdenes ordenes;
     private final ServicioDecisiones decisiones;
     private final ServicioAuditoria auditoria;
+    private final ServicioEventos eventos;
 
     public Despachador(ServicioAutenticacion autenticacion, ServicioSesiones sesiones, ServicioOrdenes ordenes,
-            ServicioDecisiones decisiones, ServicioAuditoria auditoria) {
+            ServicioDecisiones decisiones, ServicioAuditoria auditoria, ServicioEventos eventos) {
         this.autenticacion = autenticacion;
         this.sesiones = sesiones;
         this.ordenes = ordenes;
         this.decisiones = decisiones;
         this.auditoria = auditoria;
+        this.eventos = eventos;
     }
 
     RespuestaRed atender(MensajeRed peticion) {
@@ -96,6 +99,8 @@ public final class Despachador {
                     sesiones.exigirRol(s, "OFICIAL_SEGURIDAD");
                     return RespuestaRed.exito(peticion, auditoria.ejecutar(s));
                 }
+                case EVENTO_SEGURIDAD:
+                    return RespuestaRed.exito(peticion, eventos.registrar(datos));
                 default:
                     return RespuestaRed.error(peticion, "ACCION_NO_SOPORTADA", "Operación no disponible");
             }
