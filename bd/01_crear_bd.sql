@@ -21,6 +21,7 @@ CREATE TABLE usuarios (
 
 CREATE TABLE ordenes (
     id_orden              INT            AUTO_INCREMENT PRIMARY KEY,
+    id_solicitud          CHAR(36)       NOT NULL UNIQUE,
     id_operador           INT            NOT NULL,
     monto_cifrado         VARBINARY(256) NOT NULL,
     beneficiario_cifrado  VARBINARY(512) NOT NULL,

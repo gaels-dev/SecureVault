@@ -8,6 +8,8 @@ import mx.uv.securevault.common.red.RespuestaRed;
 import mx.uv.securevault.core.autenticacion.AutenticacionException;
 import mx.uv.securevault.core.autenticacion.ServicioAutenticacion;
 import mx.uv.securevault.core.autenticacion.ServicioSesiones;
+import mx.uv.securevault.core.autenticacion.Sesion;
+import mx.uv.securevault.core.ordenes.ServicioOrdenes;
 
 /**
  *
@@ -17,10 +19,12 @@ public final class Despachador {
 
     private final ServicioAutenticacion autenticacion;
     private final ServicioSesiones sesiones;
+    private final ServicioOrdenes ordenes;
 
-    public Despachador(ServicioAutenticacion autenticacion, ServicioSesiones sesiones) {
+    public Despachador(ServicioAutenticacion autenticacion, ServicioSesiones sesiones, ServicioOrdenes ordenes) {
         this.autenticacion = autenticacion;
         this.sesiones = sesiones;
+        this.ordenes = ordenes;
     }
 
     RespuestaRed atender(MensajeRed peticion) {
@@ -40,6 +44,26 @@ public final class Despachador {
                 case LOGOUT:
                     sesiones.cerrar(texto(datos, "token"));
                     return RespuestaRed.exito(peticion, new JsonObject());
+                case REGISTRAR_ORDEN: {
+                    Sesion s = sesiones.validar(texto(datos, "token"));
+                    sesiones.exigirRol(s, "OPERADOR");
+                    return RespuestaRed.exito(peticion, ordenes.registrar(s, datos, peticion.getIdSolicitud()));
+                }
+                case LISTAR_ORDENES: {
+                    Sesion s = sesiones.validar(texto(datos, "token"));
+                    sesiones.exigirRol(s, "SUPERVISOR");
+                    return RespuestaRed.exito(peticion, ordenes.listar());
+                }
+                case DETALLE_ORDEN: {
+                    Sesion s = sesiones.validar(texto(datos, "token"));
+                    sesiones.exigirRol(s, "SUPERVISOR");
+                    return RespuestaRed.exito(peticion, ordenes.detalle(datos));
+                }
+                case DESCARGAR_DOCUMENTO: {
+                    Sesion s = sesiones.validar(texto(datos, "token"));
+                    sesiones.exigirRol(s, "SUPERVISOR");
+                    return RespuestaRed.exito(peticion, ordenes.descargar(s, datos));
+                }
                 default:
                     return RespuestaRed.error(peticion, "ACCION_NO_SOPORTADA", "Operación no disponible");
             }

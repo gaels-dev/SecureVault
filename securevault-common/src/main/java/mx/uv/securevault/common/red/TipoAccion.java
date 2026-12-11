@@ -4,5 +4,9 @@ public enum TipoAccion {
     PING,
     LOGIN,
     VERIFICAR_MFA,
-    LOGOUT
+    LOGOUT,
+    REGISTRAR_ORDEN, 
+    LISTAR_ORDENES, 
+    DETALLE_ORDEN, 
+    DESCARGAR_DOCUMENTO
 }
