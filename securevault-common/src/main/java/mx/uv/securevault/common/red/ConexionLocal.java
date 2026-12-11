@@ -19,6 +19,28 @@ public final class ConexionLocal {
         return new ServerSocket(puerto, 16, InetAddress.getLoopbackAddress());
     }
 
+    /** Abre el puerto en la dirección indicada (127.0.0.1, la IP de LAN o de Tailscale, o 0.0.0.0). */
+    public static ServerSocket escuchar(String host, int puerto) throws IOException {
+        return new ServerSocket(puerto, 16, InetAddress.getByName(host));
+    }
+
+    /** Se conecta a otra computadora; espera hasta 3 s a que acepte la conexión. */
+    public static Socket conectar(String host, int puerto, int timeoutLecturaMs) throws IOException {
+        Socket socket = new Socket();
+        try {
+            socket.connect(new InetSocketAddress(InetAddress.getByName(host), puerto), 3000);
+            socket.setSoTimeout(timeoutLecturaMs);
+            return socket;
+        } catch (IOException ex) {
+            try {
+                socket.close();
+            } catch (IOException cierre) {
+                ex.addSuppressed(cierre);
+            }
+            throw ex;
+        }
+    }
+
     public static Socket conectar(int puerto, int timeoutLecturaMs) throws IOException {
         Socket socket = new Socket();
         try {
