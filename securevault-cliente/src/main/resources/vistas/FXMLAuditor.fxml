@@ -1,31 +1,44 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <?import javafx.geometry.Insets?>
-<?import javafx.scene.control.Button?>
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.control.TableColumn?>
-<?import javafx.scene.control.TableView?>
-<?import javafx.scene.layout.HBox?>
-<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
 
-<VBox spacing="10" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
-      fx:controller="mx.uv.securevault.cliente.FXMLAuditorController">
-    <padding><Insets top="24" right="24" bottom="24" left="24"/></padding>
-    <children>
-        <fx:include fx:id="sesion" source="FXMLSesion.fxml"/>
-        <Label id="perfil" text="Auditor" style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
-        <Label text="Bitácora de seguridad"/>
-        <TableView fx:id="tablaBitacora" VBox.vgrow="ALWAYS">
-            <columns>
-                <TableColumn fx:id="columnaFecha" text="Fecha (UTC)" prefWidth="165"/>
-                <TableColumn fx:id="columnaUsuario" text="Usuario" prefWidth="120"/>
-                <TableColumn fx:id="columnaAccion" text="Acción" prefWidth="150"/>
-                <TableColumn fx:id="columnaResultado" text="Resultado" prefWidth="140"/>
-            </columns>
-            <placeholder><Label text="Aún no hay eventos en esta ejecución."/></placeholder>
-        </TableView>
-        <HBox spacing="10">
-            <Button fx:id="verificar" text="Verificar integridad" onAction="#verificarIntegridad" disable="true"/>
-        </HBox>
-        <Label fx:id="estadoIntegridad" minHeight="20" wrapText="true"/>
-    </children>
-</VBox>
+<ScrollPane fitToWidth="true" minWidth="600" minHeight="500"
+            xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="mx.uv.securevault.cliente.controlador.FXMLAuditorController">
+    <content>
+        <VBox spacing="10">
+            <padding><Insets top="24" right="24" bottom="24" left="24"/></padding>
+            <fx:include fx:id="sesion" source="FXMLSesion.fxml"/>
+            <Label id="perfil" text="Oficial de Seguridad / Auditor" style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
+            <HBox spacing="10">
+                <Label text="Bitácora de seguridad"/>
+                <Button fx:id="actualizarBitacora" text="Actualizar bitácora" disable="true"/>
+            </HBox>
+            <TableView fx:id="tablaBitacora" prefHeight="210">
+                <columns>
+                    <TableColumn fx:id="columnaId" text="ID" minWidth="45" prefWidth="55"/>
+                    <TableColumn fx:id="columnaFecha" text="Fecha (UTC)" minWidth="160" prefWidth="165"/>
+                    <TableColumn fx:id="columnaUsuario" text="Usuario" minWidth="75" prefWidth="90"/>
+                    <TableColumn fx:id="columnaAccion" text="Evento" minWidth="95" prefWidth="120"/>
+                    <TableColumn fx:id="columnaDetalle" text="Detalle" minWidth="150" prefWidth="200"/>
+                </columns>
+                <placeholder><Label text="Consulta pendiente de integrar con Core."/></placeholder>
+            </TableView>
+            <Label fx:id="estadoConsulta" wrapText="true"/>
+            <Label text="Verificación de integridad" style="-fx-font-weight: bold;"/>
+            <Button fx:id="verificar" text="Verificar integridad" disable="true"/>
+            <Label fx:id="estadoIntegridad" minHeight="20" wrapText="true"/>
+            <TableView fx:id="resultados" prefHeight="210">
+                <columns>
+                    <TableColumn fx:id="resultadoId" text="ID" minWidth="45" prefWidth="55"/>
+                    <TableColumn fx:id="resultadoFecha" text="Fecha (UTC)" minWidth="160" prefWidth="165"/>
+                    <TableColumn fx:id="resultadoEvento" text="Evento" minWidth="95" prefWidth="120"/>
+                    <TableColumn fx:id="resultadoEstado" text="Resultado" minWidth="90" prefWidth="95"/>
+                    <TableColumn fx:id="resultadoMotivo" text="Causa del fallo" minWidth="150" prefWidth="200"/>
+                </columns>
+                <placeholder><Label text="Aún no se ha recibido una verificación."/></placeholder>
+            </TableView>
+        </VBox>
+    </content>
+</ScrollPane>

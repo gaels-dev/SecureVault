@@ -5,7 +5,7 @@
 <?import javafx.scene.layout.VBox?>
 
 <VBox spacing="12" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
-      fx:controller="mx.uv.securevault.cliente.FXMLConexionController">
+      fx:controller="mx.uv.securevault.cliente.controlador.FXMLConexionController">
     <padding><Insets top="24" right="24" bottom="24" left="24"/></padding>
     <children>
         <Button fx:id="probar" text="Probar conexión" onAction="#probarConexion"/>

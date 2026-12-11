@@ -1,56 +1,59 @@
 <?xml version="1.0" encoding="UTF-8"?>
-
-<?import java.lang.*?>
-<?import javafx.geometry.*?>
+<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import javafx.geometry.Insets?>
-<?import javafx.scene.control.Button?>
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.control.ScrollPane?>
-<?import javafx.scene.control.TableColumn?>
-<?import javafx.scene.control.TableView?>
-<?import javafx.scene.control.TextArea?>
-<?import javafx.scene.layout.HBox?>
-<?import javafx.scene.layout.VBox?>
 
-<ScrollPane fitToWidth="true" minHeight="500.0" minWidth="600.0" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="mx.uv.securevault.cliente.FXMLSupervisorController">
+<ScrollPane fitToWidth="true" minHeight="500" minWidth="600"
+            xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="mx.uv.securevault.cliente.controlador.FXMLSupervisorController">
     <content>
         <VBox spacing="10">
-            <padding><Insets bottom="24" left="24" right="24" top="24" /></padding>
-            <children>
-                <fx:include fx:id="sesion" source="FXMLSesion.fxml"/>
-                <Label id="perfil" style="-fx-font-size: 22px; -fx-font-weight: bold;" text="Supervisor" />
-                <Label text="Órdenes pendientes" />
-                <TableView fx:id="tabla" prefHeight="165">
-                    <columns>
-                        <TableColumn fx:id="columnaBeneficiario" prefWidth="285" text="Beneficiario" />
-                        <TableColumn fx:id="columnaMonto" prefWidth="130" text="Monto" />
-                    </columns>
-                    <placeholder><Label text="No hay órdenes pendientes." /></placeholder>
-                </TableView>
-                <Label text="Detalle de la orden" />
-                <TextArea fx:id="detalle" editable="false" prefRowCount="4" wrapText="true" />
+            <padding><Insets bottom="24" left="24" right="24" top="24"/></padding>
+            <fx:include fx:id="sesion" source="FXMLSesion.fxml"/>
+            <Label id="perfil" text="Supervisor" style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
+            <HBox spacing="10">
+                <Label text="Órdenes pendientes"/>
+                <Button fx:id="actualizar" text="Actualizar órdenes" disable="true"/>
+            </HBox>
+            <TableView fx:id="tabla" prefHeight="180">
+                <columns>
+                    <TableColumn fx:id="columnaId" text="ID" prefWidth="65"/>
+                    <TableColumn fx:id="columnaSolicitante" text="Solicitante" prefWidth="120"/>
+                    <TableColumn fx:id="columnaBeneficiario" text="Beneficiario" prefWidth="150"/>
+                    <TableColumn fx:id="columnaMonto" text="Monto" prefWidth="125"/>
+                    <TableColumn fx:id="columnaFecha" text="Fecha (UTC)" prefWidth="165"/>
+                </columns>
+                <placeholder><Label text="Consulta pendiente de integrar con Core."/></placeholder>
+            </TableView>
+            <Label text="Detalle de la orden"/>
+            <TextArea fx:id="detalle" editable="false" prefRowCount="7" wrapText="true"/>
+            <Label fx:id="firmaSolicitante" text="Firma del solicitante: sin comprobación recibida." wrapText="true"/>
+            <Label text="Documentos de respaldo"/>
+            <TableView fx:id="documentos" prefHeight="130">
+                <columns>
+                    <TableColumn fx:id="columnaDocumento" text="Nombre" prefWidth="390"/>
+                    <TableColumn fx:id="columnaTamanio" text="Tamaño" prefWidth="170"/>
+                </columns>
+                <placeholder><Label text="Selecciona una orden para consultar sus respaldos."/></placeholder>
+            </TableView>
+            <Button fx:id="descargar" text="Descargar seleccionado" disable="true"/>
+            <HBox spacing="10">
+                <Button fx:id="aprobar" text="Aprobar" disable="true"/>
+                <Button fx:id="rechazar" text="Rechazar" disable="true"/>
+            </HBox>
+            <VBox fx:id="confirmacion" spacing="8" visible="false">
+                <Label fx:id="tituloConfirmacion" style="-fx-font-weight: bold;"/>
+                <Label fx:id="resumenConfirmacion" wrapText="true"/>
+                <Label fx:id="correoConfirmacion" wrapText="true"/>
+                <Label fx:id="vigenciaConfirmacion" wrapText="true"/>
+                <fx:include fx:id="teclado" source="FXMLTecladoMfa.fxml"/>
                 <HBox spacing="10">
-                   <children>
-                       <Button fx:id="aprobar" disable="true" onAction="#aprobar" text="Aprobar" />
-                       <Button fx:id="rechazar" disable="true" onAction="#rechazar" text="Rechazar" />
-                   </children>
+                    <Button fx:id="reenviarCodigo" text="Reenviar código" disable="true"/>
+                    <Button fx:id="firmarDecision" text="Desbloquear llave y firmar decisión" disable="true"/>
+                    <Button text="Cancelar" onAction="#cancelarConfirmacion"/>
                 </HBox>
-                <VBox fx:id="confirmacion" spacing="8" visible="false">
-                    <children>
-                        <Label fx:id="tituloConfirmacion" style="-fx-font-weight: bold;" />
-                        <fx:include fx:id="teclado" source="FXMLTecladoMfa.fxml" />
-                        <HBox spacing="10">
-                           <children>
-                               <Button id="confirmar-decision" onAction="#confirmar" text="Confirmar" />
-                               <Button onAction="#cancelarConfirmacion" text="Cancelar" />
-                           </children>
-                        </HBox>
-                    </children>
-                </VBox>
-                <Label fx:id="estado" minHeight="20" wrapText="true" />
-            </children>
+            </VBox>
+            <Label fx:id="estado" minHeight="20" wrapText="true"/>
         </VBox>
     </content>
 </ScrollPane>
