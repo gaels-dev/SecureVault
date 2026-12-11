@@ -16,7 +16,14 @@ import mx.uv.securevault.common.seguridad.Memoria;
 public final class CanalSeguro {
 
     public static final long VENTANA_MS = 30_000;
-    public static final TramaTcp TRAMA = new TramaTcp(16_384);
+    /**
+     * Tamaño máximo de una trama cifrada, calculado a partir del JSON máximo (12 MiB):
+     * el mensaje va en Base64 dentro del JSON interno, éste se cifra con AES-GCM
+     * (+28 bytes) y el resultado vuelve a ir en Base64 junto con la clave envuelta.
+     * Da unos 21.3 MiB. La longitud se revisa antes de reservar memoria.
+     */
+    public static final int MAX_TRAMA_BYTES = base64(base64(ConexionLocal.MAX_JSON_BYTES) + 512 + 28) + 1024;
+    public static final TramaTcp TRAMA = new TramaTcp(MAX_TRAMA_BYTES);
     private static final SecureRandom ALEATORIO = new SecureRandom();
     private static final Base64.Encoder B64 = Base64.getEncoder();
 
@@ -100,6 +107,10 @@ public final class CanalSeguro {
         externo.addProperty("version", 1);
         externo.addProperty("datosCifrados", B64.encodeToString(CifradorAES.cifrar(respuesta, clave)));
         return JsonRed.escribir(externo);
+    }
+
+    private static int base64(long bytes) {
+        return (int) (4 * ((bytes + 2) / 3));
     }
 
     private static boolean esVersion1(JsonObject objeto) {

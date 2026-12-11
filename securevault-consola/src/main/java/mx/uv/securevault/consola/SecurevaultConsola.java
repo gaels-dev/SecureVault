@@ -23,7 +23,6 @@ import mx.uv.securevault.consola.seguridad.LlavesProxy;
 public final class SecurevaultConsola {
     private static final int MAX_CONEXIONES_POR_SEGUNDO = 10;
     private static final int TIEMPO_ESPERA_CORE_MS = 10_000;
-    private static final int MAX_MENSAJE_BYTES = 4096;
     private final ConfiguracionProxy config;
     private final AutenticacionProxy autenticacion;
     private final PrivateKey llavePrivada;
@@ -132,7 +131,7 @@ public final class SecurevaultConsola {
         byte[] trama = CanalSeguro.TRAMA.leer(cliente.getInputStream());
         CanalSeguro.PeticionAbierta abierta = CanalSeguro.abrirPeticion(trama, llavePrivada, repeticiones);
         byte[] contenido = abierta.getMensaje();
-        if (contenido.length > MAX_MENSAJE_BYTES) {
+        if (contenido.length > ConexionLocal.MAX_JSON_BYTES) {
             throw new IOException("Mensaje demasiado grande");
         }
         MensajeRed peticion = JsonRed.leer(contenido);

@@ -9,8 +9,15 @@ import java.net.Socket;
 public final class ConexionLocal {
     public static final int PUERTO_PROXY = 5050;
     public static final int PUERTO_CORE = 5051;
-    public static final TramaTcp TRAMA_JSON = new TramaTcp(4096);
-    public static final TramaTcp TRAMA_PROXY = new TramaTcp(8192);
+    /** Acuerdo P-16: 12 MiB para el JSON (una orden con hasta 5 documentos de 1 MiB en Base64). */
+    public static final int MAX_JSON_BYTES = 12 * 1024 * 1024;
+    /**
+     * Acuerdo P-16: 16 MiB para el sobre del Proxy. El JSON va en Base64 dentro del sobre
+     * (12 MiB → 16 MiB exactos), así que se suman 4 KiB para los demás campos del sobre.
+     */
+    public static final int MAX_SOBRE_PROXY_BYTES = 16 * 1024 * 1024 + 4 * 1024;
+    public static final TramaTcp TRAMA_JSON = new TramaTcp(MAX_JSON_BYTES);
+    public static final TramaTcp TRAMA_PROXY = new TramaTcp(MAX_SOBRE_PROXY_BYTES);
 
     private ConexionLocal() {
     }
