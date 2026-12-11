@@ -33,7 +33,13 @@ public final class ServicioDecisiones {
             buscarPendiente(s, idOrden);
             String destino = dao.correo(s.getIdUsuario());
             GestorCodigosMfa.Emitido emitido = codigos.emitir(s.getIdUsuario(), proposito(decision, idOrden));
-            correo.enviarCodigo(destino, emitido.codigo);
+            try {
+                correo.enviarCodigo(destino, emitido.codigo);
+            } catch (AutenticacionException e) {
+                codigos.cancelar(s.getIdUsuario());
+                registrarEvento("MFA_CORREO_FALLIDO", s.getIdUsuario(), decision + " de la orden " + idOrden);
+                throw e;
+            }
             registrarEvento("MFA_OPERACION_ENVIADO", s.getIdUsuario(), decision + " de la orden " + idOrden);
 
             JsonObject r = new JsonObject();
@@ -79,10 +85,15 @@ public final class ServicioDecisiones {
                         "Decisión " + decision + " de la orden " + idOrden + " rechazada");
                 throw new AutenticacionException("FIRMA_INVALIDA", "La firma no corresponde a la decisión");
             }
-            if (!dao.resolver(idOrden, decision, s.getIdUsuario(), firma, fechaHora)) {
+            final int idSupervisor = s.getIdUsuario();
+            final byte[] firmaDecision = firma;
+            final String fechaDecision = fechaHora;
+            boolean resuelta = bitacora.conEvento("SOLICITUD_" + decision, idSupervisor,
+                    con -> dao.resolver(con, idOrden, decision, idSupervisor, firmaDecision, fechaDecision),
+                    ok -> ok ? "Orden " + idOrden : null);
+            if (!resuelta) {
                 throw yaResuelta();
             }
-            registrarEvento("SOLICITUD_" + decision, s.getIdUsuario(), "Orden " + idOrden);
 
             JsonObject r = new JsonObject();
             r.addProperty("idOrden", idOrden);

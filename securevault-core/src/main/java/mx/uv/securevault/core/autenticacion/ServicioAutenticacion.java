@@ -123,7 +123,7 @@ public final class ServicioAutenticacion {
         throw credencialesInvalidas();
     }
 
-    private JsonObject iniciarMfa(DatosUsuario datos, String usuario) throws SQLException {
+    private JsonObject iniciarMfa(DatosUsuario datos, String usuario) throws SQLException, AutenticacionException {
         long ahora = System.currentTimeMillis();
         pendientes.values().removeIf(p -> p.expira < ahora);
 
@@ -134,7 +134,13 @@ public final class ServicioAutenticacion {
 
         pendientes.put(tokenMfa, new PendienteMfa(datos.id, usuario, datos.rol, codigo,
                 ahora + VIGENCIA_MFA_MS));
-        correo.enviarCodigo(datos.correo, codigo);
+        try {
+            correo.enviarCodigo(datos.correo, codigo);
+        } catch (AutenticacionException e) {
+            pendientes.remove(tokenMfa);
+            bitacora.registrar("MFA_CORREO_FALLIDO", datos.id, "No se pudo enviar el código de inicio de sesión");
+            throw e;
+        }
         bitacora.registrar("MFA_ENVIADO", datos.id, "Código enviado por correo");
 
         JsonObject respuesta = new JsonObject();

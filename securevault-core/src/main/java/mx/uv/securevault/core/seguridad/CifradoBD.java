@@ -3,6 +3,7 @@ package mx.uv.securevault.core.seguridad;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
+import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -39,6 +40,9 @@ public final class CifradoBD {
     }
 
     public byte[] descifrar(byte[] guardado, String campo) throws GeneralSecurityException {
+        if (guardado == null || guardado.length < TAM_IV + TAM_TAG / 8) {
+            throw new AEADBadTagException("Dato cifrado de " + campo + " alterado");
+        }
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE, llave, new GCMParameterSpec(TAM_TAG, guardado, 0, TAM_IV));
         c.updateAAD(campo.getBytes(StandardCharsets.UTF_8));

@@ -35,6 +35,10 @@ public final class GestorCodigosMfa {
         return new Emitido(tokenMfa, codigo);
     }
 
+    public synchronized void cancelar(int idUsuario) {
+        pendientes.remove(idUsuario);
+    }
+
     public synchronized void verificar(int idUsuario, String tokenMfa, String proposito, String codigo)
             throws AutenticacionException {
         Pendiente p = pendientes.get(idUsuario);

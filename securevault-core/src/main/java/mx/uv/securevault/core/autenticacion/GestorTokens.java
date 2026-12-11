@@ -62,7 +62,7 @@ public final class GestorTokens {
     }
 
     public Sesion validar(String token) throws AutenticacionException {
-        String[] partes = token.split("\\.");
+        String[] partes = token.split("\\.", -1);
         if (partes.length != 3) {
             throw tokenInvalido();
         }

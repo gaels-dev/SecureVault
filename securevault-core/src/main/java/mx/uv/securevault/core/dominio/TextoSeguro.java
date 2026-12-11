@@ -1,10 +1,14 @@
 package mx.uv.securevault.core.dominio;
 
+import java.util.regex.Pattern;
+
 /**
  *
  * @author leslie
  */
 public final class TextoSeguro {
+
+    private static final Pattern PROHIBIDOS = Pattern.compile("[|\\p{Cntrl}\\u0085\\u2028\\u2029]");
 
     private final String valor;
 
@@ -29,7 +33,7 @@ public final class TextoSeguro {
         if (t.length() < min || t.length() > max) {
             throw new DatoInvalidoException(campo + " debe tener de " + min + " a " + max + " caracteres");
         }
-        if (t.matches(".*[|\\r\\n\\t].*")) {
+        if (PROHIBIDOS.matcher(t).find()) {
             throw new DatoInvalidoException(campo + " contiene caracteres no permitidos");
         }
         return t;
