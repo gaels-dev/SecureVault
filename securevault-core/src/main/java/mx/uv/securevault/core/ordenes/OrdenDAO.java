@@ -9,6 +9,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import mx.uv.securevault.core.bd.ConexionBD;
@@ -22,12 +23,14 @@ import mx.uv.securevault.core.seguridad.CifradoBD;
 public final class OrdenDAO {
 
     public static final class DocumentoGuardado {
+        public final int idDocumento;
         public final int idOrden;
         public final String tipo;
         public final String sha256;
         public final byte[] contenido;
 
-        DocumentoGuardado(int idOrden, String tipo, String sha256, byte[] contenido) {
+        DocumentoGuardado(int idDocumento, int idOrden, String tipo, String sha256, byte[] contenido) {
+            this.idDocumento = idDocumento;
             this.idOrden = idOrden;
             this.tipo = tipo;
             this.sha256 = sha256;
@@ -117,7 +120,7 @@ public final class OrdenDAO {
         }
     }
 
-    public JsonArray listar() throws SQLException, GeneralSecurityException {
+    public JsonArray listar() throws SQLException {
         String sql = "SELECT o.id_orden, u.nombre_usuario, o.monto_cifrado, o.beneficiario_cifrado,"
                 + " o.fecha_hora_solicitud, o.estado,"
                 + " (SELECT COUNT(*) FROM documentos d WHERE d.id_orden = o.id_orden) AS num_docs"
@@ -131,9 +134,16 @@ public final class OrdenDAO {
                 JsonObject o = new JsonObject();
                 o.addProperty("idOrden", rs.getInt("id_orden"));
                 o.addProperty("operador", rs.getString("nombre_usuario"));
-                o.addProperty("monto", cifrado.descifrarTexto(rs.getBytes("monto_cifrado"), "monto"));
-                o.addProperty("beneficiario",
-                        cifrado.descifrarTexto(rs.getBytes("beneficiario_cifrado"), "beneficiario"));
+                try {
+                    o.addProperty("monto", cifrado.descifrarTexto(rs.getBytes("monto_cifrado"), "monto"));
+                    o.addProperty("beneficiario",
+                            cifrado.descifrarTexto(rs.getBytes("beneficiario_cifrado"), "beneficiario"));
+                    o.addProperty("alterada", false);
+                } catch (GeneralSecurityException e) {
+                    o.addProperty("monto", "ALTERADO");
+                    o.addProperty("beneficiario", "ALTERADO");
+                    o.addProperty("alterada", true);
+                }
                 o.addProperty("fechaHora", rs.getString("fecha_hora_solicitud"));
                 o.addProperty("estado", rs.getString("estado"));
                 o.addProperty("numDocumentos", rs.getInt("num_docs"));
@@ -192,22 +202,107 @@ public final class OrdenDAO {
 
     public DocumentoGuardado documento(int idDocumento) throws SQLException {
         try (Connection con = bd.abrir();
-                PreparedStatement ps = con.prepareStatement(
-                        "SELECT id_orden, tipo, sha256, contenido_cifrado FROM documentos WHERE id_documento = ?")) {
+                PreparedStatement ps = con.prepareStatement("SELECT id_documento, id_orden, tipo, sha256,"
+                        + " contenido_cifrado FROM documentos WHERE id_documento = ?")) {
             ps.setInt(1, idDocumento);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? leerDocumento(rs) : null;
+            }
+        }
+    }
+
+    public List<DocumentoGuardado> documentosDe(int idOrden) throws SQLException {
+        try (Connection con = bd.abrir();
+                PreparedStatement ps = con.prepareStatement("SELECT id_documento, id_orden, tipo, sha256,"
+                        + " contenido_cifrado FROM documentos WHERE id_orden = ? ORDER BY id_documento")) {
+            ps.setInt(1, idOrden);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<DocumentoGuardado> lista = new ArrayList<>();
+                while (rs.next()) {
+                    lista.add(leerDocumento(rs));
+                }
+                return lista;
+            }
+        }
+    }
+
+    private DocumentoGuardado leerDocumento(ResultSet rs) throws SQLException {
+        byte[] contenido;
+        try {
+            contenido = cifrado.descifrar(rs.getBytes("contenido_cifrado"), "documento");
+        } catch (GeneralSecurityException e) {
+            contenido = null;
+        }
+        return new DocumentoGuardado(rs.getInt("id_documento"), rs.getInt("id_orden"), rs.getString("tipo"),
+                rs.getString("sha256"), contenido);
+    }
+
+    public String correo(int idUsuario) throws SQLException {
+        try (Connection con = bd.abrir();
+                PreparedStatement ps = con.prepareStatement(
+                        "SELECT correo FROM usuarios WHERE id_usuario = ?")) {
+            ps.setInt(1, idUsuario);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        }
+    }
+
+    public List<Integer> idsOrdenes() throws SQLException {
+        try (Connection con = bd.abrir();
+                PreparedStatement ps = con.prepareStatement("SELECT id_orden FROM ordenes ORDER BY id_orden");
+                ResultSet rs = ps.executeQuery()) {
+            List<Integer> ids = new ArrayList<>();
+            while (rs.next()) {
+                ids.add(rs.getInt(1));
+            }
+            return ids;
+        }
+    }
+
+    public OrdenGuardada cargar(int idOrden) throws SQLException {
+        String sql = "SELECT id_operador, monto_cifrado, beneficiario_cifrado, descripcion_cifrada,"
+                + " fecha_hora_solicitud, firma_operador, estado, id_autorizador, firma_autorizador,"
+                + " fecha_hora_resolucion FROM ordenes WHERE id_orden = ?";
+        try (Connection con = bd.abrir(); PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, idOrden);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
                     return null;
                 }
-                byte[] contenido;
-                try {
-                    contenido = cifrado.descifrar(rs.getBytes("contenido_cifrado"), "documento");
-                } catch (GeneralSecurityException e) {
-                    contenido = null; 
-                }
-                return new DocumentoGuardado(rs.getInt("id_orden"), rs.getString("tipo"),
-                        rs.getString("sha256"), contenido);
+                int autorizador = rs.getInt("id_autorizador");
+                Integer idAutorizador = rs.wasNull() ? null : autorizador;
+                String[] datos = descifrarDatos(rs);
+                return new OrdenGuardada(idOrden, rs.getInt("id_operador"), rs.getString("estado"), datos,
+                        rs.getString("fecha_hora_solicitud"), rs.getBytes("firma_operador"), idAutorizador,
+                        rs.getBytes("firma_autorizador"), rs.getString("fecha_hora_resolucion"));
             }
+        }
+    }
+
+    private String[] descifrarDatos(ResultSet rs) throws SQLException {
+        try {
+            return new String[] {
+                cifrado.descifrarTexto(rs.getBytes("monto_cifrado"), "monto"),
+                cifrado.descifrarTexto(rs.getBytes("beneficiario_cifrado"), "beneficiario"),
+                cifrado.descifrarTexto(rs.getBytes("descripcion_cifrada"), "descripcion")
+            };
+        } catch (GeneralSecurityException e) {
+            return null;
+        }
+    }
+
+    public boolean resolver(int idOrden, String estado, int idAutorizador, byte[] firma, String fechaHora)
+            throws SQLException {
+        String sql = "UPDATE ordenes SET estado = ?, id_autorizador = ?, firma_autorizador = ?,"
+                + " fecha_hora_resolucion = ? WHERE id_orden = ? AND estado = 'PENDIENTE'";
+        try (Connection con = bd.abrir(); PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, estado);
+            ps.setInt(2, idAutorizador);
+            ps.setBytes(3, firma);
+            ps.setString(4, fechaHora);
+            ps.setInt(5, idOrden);
+            return ps.executeUpdate() == 1;
         }
     }
 }

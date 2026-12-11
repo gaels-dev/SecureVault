@@ -7,6 +7,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import mx.uv.securevault.common.red.AutenticacionProxy;
+import mx.uv.securevault.core.auditoria.ServicioAuditoria;
+import mx.uv.securevault.core.autenticacion.GestorCodigosMfa;
 import mx.uv.securevault.core.autenticacion.GestorTokens;
 import mx.uv.securevault.core.autenticacion.ServicioAutenticacion;
 import mx.uv.securevault.core.autenticacion.ServicioCorreo;
@@ -15,6 +17,7 @@ import mx.uv.securevault.core.bd.ConexionBD;
 import mx.uv.securevault.core.bitacora.Bitacora;
 import mx.uv.securevault.core.config.Configuracion;
 import mx.uv.securevault.core.ordenes.OrdenDAO;
+import mx.uv.securevault.core.ordenes.ServicioDecisiones;
 import mx.uv.securevault.core.ordenes.ServicioOrdenes;
 import mx.uv.securevault.core.seguridad.CifradoBD;
 import mx.uv.securevault.core.servidor.Despachador;
@@ -36,12 +39,16 @@ public final class SecurevaultCore {
             CifradoBD cifrado = new CifradoBD(llaveMaestra());
 
             GestorTokens tokens = new GestorTokens();
-            ServicioAutenticacion servicio = new ServicioAutenticacion(
-                    bd, bitacora, new ServicioCorreo(config), tokens);
+            ServicioCorreo correo = new ServicioCorreo(config);
+            ServicioAutenticacion servicio = new ServicioAutenticacion(bd, bitacora, correo, tokens);
             ServicioSesiones sesiones = new ServicioSesiones(tokens, bd, bitacora);
-            ServicioOrdenes ordenes = new ServicioOrdenes(new OrdenDAO(bd, cifrado), bitacora);
+            OrdenDAO ordenDao = new OrdenDAO(bd, cifrado);
+            ServicioOrdenes ordenes = new ServicioOrdenes(ordenDao, bitacora);
+            ServicioDecisiones decisiones = new ServicioDecisiones(
+                    ordenDao, new GestorCodigosMfa(), correo, bitacora);
+            ServicioAuditoria auditoria = new ServicioAuditoria(bd, ordenDao, bitacora);
 
-            Despachador despachador = new Despachador(servicio, sesiones, ordenes);
+            Despachador despachador = new Despachador(servicio, sesiones, ordenes, decisiones, auditoria);
             bitacora.registrar("SERVIDOR_INICIADO", null, "Core arrancado");
             new Servidor(autenticacion, bitacora, despachador, 10).iniciar();
         } catch (IllegalArgumentException | IllegalStateException ex) {

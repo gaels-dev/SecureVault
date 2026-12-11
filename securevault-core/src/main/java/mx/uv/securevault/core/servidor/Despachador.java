@@ -9,6 +9,8 @@ import mx.uv.securevault.core.autenticacion.AutenticacionException;
 import mx.uv.securevault.core.autenticacion.ServicioAutenticacion;
 import mx.uv.securevault.core.autenticacion.ServicioSesiones;
 import mx.uv.securevault.core.autenticacion.Sesion;
+import mx.uv.securevault.core.auditoria.ServicioAuditoria;
+import mx.uv.securevault.core.ordenes.ServicioDecisiones;
 import mx.uv.securevault.core.ordenes.ServicioOrdenes;
 
 /**
@@ -20,11 +22,16 @@ public final class Despachador {
     private final ServicioAutenticacion autenticacion;
     private final ServicioSesiones sesiones;
     private final ServicioOrdenes ordenes;
+    private final ServicioDecisiones decisiones;
+    private final ServicioAuditoria auditoria;
 
-    public Despachador(ServicioAutenticacion autenticacion, ServicioSesiones sesiones, ServicioOrdenes ordenes) {
+    public Despachador(ServicioAutenticacion autenticacion, ServicioSesiones sesiones, ServicioOrdenes ordenes,
+            ServicioDecisiones decisiones, ServicioAuditoria auditoria) {
         this.autenticacion = autenticacion;
         this.sesiones = sesiones;
         this.ordenes = ordenes;
+        this.decisiones = decisiones;
+        this.auditoria = auditoria;
     }
 
     RespuestaRed atender(MensajeRed peticion) {
@@ -57,12 +64,37 @@ public final class Despachador {
                 case DETALLE_ORDEN: {
                     Sesion s = sesiones.validar(texto(datos, "token"));
                     sesiones.exigirRol(s, "SUPERVISOR");
-                    return RespuestaRed.exito(peticion, ordenes.detalle(datos));
+                    return RespuestaRed.exito(peticion, ordenes.detalle(s, datos));
                 }
                 case DESCARGAR_DOCUMENTO: {
                     Sesion s = sesiones.validar(texto(datos, "token"));
                     sesiones.exigirRol(s, "SUPERVISOR");
                     return RespuestaRed.exito(peticion, ordenes.descargar(s, datos));
+                }
+                case SOLICITAR_MFA_OPERACION: {
+                    Sesion s = sesiones.validar(texto(datos, "token"));
+                    sesiones.exigirRol(s, "SUPERVISOR");
+                    return RespuestaRed.exito(peticion, decisiones.solicitarMfa(s, datos));
+                }
+                case APROBAR_ORDEN: {
+                    Sesion s = sesiones.validar(texto(datos, "token"));
+                    sesiones.exigirRol(s, "SUPERVISOR");
+                    return RespuestaRed.exito(peticion, decisiones.resolver(s, datos, "APROBADA"));
+                }
+                case RECHAZAR_ORDEN: {
+                    Sesion s = sesiones.validar(texto(datos, "token"));
+                    sesiones.exigirRol(s, "SUPERVISOR");
+                    return RespuestaRed.exito(peticion, decisiones.resolver(s, datos, "RECHAZADA"));
+                }
+                case CONSULTAR_BITACORA: {
+                    Sesion s = sesiones.validar(texto(datos, "token"));
+                    sesiones.exigirRol(s, "OFICIAL_SEGURIDAD");
+                    return RespuestaRed.exito(peticion, auditoria.consultar());
+                }
+                case EJECUTAR_AUDITORIA: {
+                    Sesion s = sesiones.validar(texto(datos, "token"));
+                    sesiones.exigirRol(s, "OFICIAL_SEGURIDAD");
+                    return RespuestaRed.exito(peticion, auditoria.ejecutar(s));
                 }
                 default:
                     return RespuestaRed.error(peticion, "ACCION_NO_SOPORTADA", "Operación no disponible");

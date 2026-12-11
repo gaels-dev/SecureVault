@@ -23,10 +23,12 @@ public final class ServicioOrdenes {
 
     private final OrdenDAO dao;
     private final Bitacora bitacora;
+    private final RevisionOrden revision;
 
     public ServicioOrdenes(OrdenDAO dao, Bitacora bitacora) {
         this.dao = dao;
         this.bitacora = bitacora;
+        this.revision = new RevisionOrden(dao);
     }
     
     public JsonObject registrar(Sesion s, JsonObject d, String idSolicitud) throws AutenticacionException {
@@ -64,20 +66,29 @@ public final class ServicioOrdenes {
             JsonObject r = new JsonObject();
             r.add("ordenes", dao.listar());
             return r;
-        } catch (SQLException | GeneralSecurityException e) {
+        } catch (SQLException e) {
             throw interno(e);
         }
     }
 
-    public JsonObject detalle(JsonObject d) throws AutenticacionException {
+    public JsonObject detalle(Sesion s, JsonObject d) throws AutenticacionException {
         int idOrden = leerEntero(d, "idOrden");
         try {
             JsonObject orden = dao.detalle(idOrden);
             if (orden == null) {
                 throw new AutenticacionException("ORDEN_NO_ENCONTRADA", "La orden no existe");
             }
+            String falla = revision.fallaOperador(dao.cargar(idOrden));
+            orden.addProperty("firmaOperadorValida", falla == null);
+            orden.addProperty("motivoFirma", falla == null ? "" : falla);
+            if (falla != null) {
+                registrarEvento("ORDEN_ALTERADA", s.getIdUsuario(), "Orden " + idOrden + ": " + falla);
+            }
             return orden;
-        } catch (SQLException | GeneralSecurityException e) {
+        } catch (GeneralSecurityException e) {
+            registrarEvento("ORDEN_ALTERADA", s.getIdUsuario(), "Orden " + idOrden + ": datos cifrados alterados");
+            throw new AutenticacionException("ORDEN_ALTERADA", "Los datos de la orden fueron modificados");
+        } catch (SQLException e) {
             throw interno(e);
         }
     }
