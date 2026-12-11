@@ -8,7 +8,15 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.GeneralSecurityException;
 import java.security.PrivateKey;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import mx.uv.securevault.common.red.AutenticacionProxy;
 import mx.uv.securevault.common.red.CanalSeguro;
 import mx.uv.securevault.common.red.ConexionLocal;
@@ -21,14 +29,21 @@ import mx.uv.securevault.consola.config.ConfiguracionProxy;
 import mx.uv.securevault.consola.seguridad.LlavesProxy;
 
 public final class SecurevaultConsola {
-    private static final int MAX_CONEXIONES_POR_SEGUNDO = 10;
+    
+    private static final int HILOS = 8;
+    private static final int EN_ESPERA = 16;
+    private static final int CONEXIONES_POR_IP_SEGUNDO = 10;
+    private static final int SIMULTANEAS_POR_IP = 4;
+    private static final int TIEMPO_MAX_CONEXION_S = 120;
     private static final int TIEMPO_ESPERA_CORE_MS = 10_000;
     private final ConfiguracionProxy config;
     private final AutenticacionProxy autenticacion;
     private final PrivateKey llavePrivada;
     private final ControlRepeticiones repeticiones = new ControlRepeticiones(CanalSeguro.VENTANA_MS);
-    private long inicioVentana = System.nanoTime();
-    private int conexionesEnVentana;
+    private final LimitadorConexiones limitador = new LimitadorConexiones(CONEXIONES_POR_IP_SEGUNDO, SIMULTANEAS_POR_IP);
+    private final ThreadPoolExecutor hilos = new ThreadPoolExecutor(HILOS, HILOS, 0, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(EN_ESPERA), fabricaHilos("proxy-cliente"));
+    private final ScheduledExecutorService vigilante = Executors.newSingleThreadScheduledExecutor(fabricaHilos("proxy-vigilante"));
 
     private SecurevaultConsola(ConfiguracionProxy config, AutenticacionProxy autenticacion, PrivateKey llavePrivada) {
         this.config = config;
@@ -36,7 +51,6 @@ public final class SecurevaultConsola {
         this.llavePrivada = llavePrivada;
     }
 
-    /** Uso: SecurevaultConsola [ruta/proxy.properties]. Sin argumento usa los valores locales de siempre. */
     public static void main(String[] args) {
         ConfiguracionProxy config;
         try {
@@ -74,12 +88,10 @@ public final class SecurevaultConsola {
         }
     }
 
-    /** Arranca el proxy con los valores por defecto y llaves ya cargadas (lo usan las pruebas). */
     public static void escuchar(AutenticacionProxy autenticacion, PrivateKey llavePrivada) throws IOException {
         escuchar(ConfiguracionProxy.porDefecto(), autenticacion, llavePrivada);
     }
 
-    /** Arranca el proxy con una configuración y llaves ya cargadas (lo usan las pruebas). */
     public static void escuchar(ConfiguracionProxy config, AutenticacionProxy autenticacion, PrivateKey llavePrivada)
             throws IOException {
         new SecurevaultConsola(config, autenticacion, llavePrivada).escuchar();
@@ -104,26 +116,55 @@ public final class SecurevaultConsola {
             if (config.aceptaConexionesExternas()) {
                 System.out.println("Aviso: el proxy acepta conexiones de otras computadoras");
             }
+            System.out.println("Atiende hasta " + HILOS + " clientes a la vez; por IP: "
+                    + CONEXIONES_POR_IP_SEGUNDO + " conexiones/s y " + SIMULTANEAS_POR_IP + " abiertas");
             while (true) {
-                Socket aceptado = servidor.accept();
-                try (Socket cliente = aceptado) {
-                    if (admitirConexionLocal()) {
-                        atender(cliente);
-                    }
-                } catch (IOException ex) {
-                    System.err.println("Proxy rechazó una conexión: " + ex.getMessage());
+                Socket cliente = servidor.accept();
+                String ip = cliente.getInetAddress().getHostAddress();
+                if (!limitador.admitir(ip)) {
+                    System.err.println("Proxy rechazó una conexión de " + ip + ": demasiadas conexiones");
+                    cerrar(cliente);
+                    continue;
+                }
+                try {
+                    hilos.execute(() -> atenderConexion(cliente, ip));
+                } catch (RejectedExecutionException ex) {
+                    limitador.liberar(ip);
+                    System.err.println("Proxy rechazó una conexión de " + ip + ": proxy ocupado");
+                    cerrar(cliente);
                 }
             }
         }
     }
 
-    private boolean admitirConexionLocal() {
-        long ahora = System.nanoTime();
-        if (ahora - inicioVentana >= TimeUnit.SECONDS.toNanos(1)) {
-            inicioVentana = ahora;
-            conexionesEnVentana = 0;
+    private void atenderConexion(Socket cliente, String ip) {
+        ScheduledFuture<?> limite = vigilante.schedule(() -> cerrar(cliente), TIEMPO_MAX_CONEXION_S, TimeUnit.SECONDS);
+        try (Socket c = cliente) {
+            atender(c);
+        } catch (IOException ex) {
+            String motivo = ex.getMessage() != null ? ex.getMessage() : "el cliente cerró la conexión";
+            System.err.println("Proxy rechazó una conexión de " + ip + ": " + motivo);
+        } finally {
+            limite.cancel(false);
+            limitador.liberar(ip);
         }
-        return ++conexionesEnVentana <= MAX_CONEXIONES_POR_SEGUNDO;
+    }
+
+    private static void cerrar(Socket socket) {
+        try {
+            socket.close();
+        } catch (IOException ex) {
+            
+        }
+    }
+
+    private static ThreadFactory fabricaHilos(String nombre) {
+        AtomicInteger contador = new AtomicInteger();
+        return tarea -> {
+            Thread hilo = new Thread(tarea, nombre + "-" + contador.incrementAndGet());
+            hilo.setDaemon(true);
+            return hilo;
+        };
     }
 
     private void atender(Socket cliente) throws IOException {

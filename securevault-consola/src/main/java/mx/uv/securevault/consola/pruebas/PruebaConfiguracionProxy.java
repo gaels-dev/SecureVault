@@ -21,13 +21,6 @@ import mx.uv.securevault.consola.SecurevaultConsola;
 import mx.uv.securevault.consola.config.ConfiguracionProxy;
 import mx.uv.securevault.consola.seguridad.LlavesProxy;
 
-/**
- * Prueba "hardcodeada" de proxy.properties. Imprime OK / FALLO.
- *
- * Requiere SECUREVAULT_ACCESS_KEY_ID y SECUREVAULT_PSK_BASE64 (como el Proxy).
- * Usa carpetas temporales y los puertos 15050 y 15051: no toca local/ ni el
- * proxy real.
- */
 public final class PruebaConfiguracionProxy {
 
     private static int ok = 0;
@@ -86,7 +79,6 @@ public final class PruebaConfiguracionProxy {
                 escribir(config, "p4.properties", "proxy.escucha.puerto=5051"), "mismo puerto");
     }
 
-    /** El proxy real arranca con la configuración: otros puertos y llaves de la carpeta indicada. */
     private static void probarArranque(Path local, Path config) throws Exception {
         AutenticacionProxy hmacProxy;
         AutenticacionProxy hmacCore;
