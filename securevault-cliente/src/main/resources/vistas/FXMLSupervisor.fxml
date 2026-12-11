@@ -9,7 +9,10 @@
     <content>
         <VBox spacing="10">
             <padding><Insets bottom="24" left="24" right="24" top="24"/></padding>
-            <fx:include fx:id="sesion" source="FXMLSesion.fxml"/>
+            <HBox spacing="12">
+                <Label fx:id="identidad" id="identidad-sesion" wrapText="true"/>
+                <Button id="salir" text="Cerrar sesión" onAction="#cerrarSesion"/>
+            </HBox>
             <Label id="perfil" text="Supervisor" style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
             <HBox spacing="10">
                 <Label text="Órdenes registradas"/>

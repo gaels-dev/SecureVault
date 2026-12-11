@@ -18,7 +18,10 @@
         <VBox spacing="8">
             <padding><Insets bottom="24" left="24" right="24" top="24" /></padding>
             <children>
-                <fx:include fx:id="sesion" source="FXMLSesion.fxml"/>
+                <HBox spacing="12">
+                    <Label fx:id="identidad" id="identidad-sesion" wrapText="true"/>
+                    <Button id="salir" text="Cerrar sesión" onAction="#cerrarSesion"/>
+                </HBox>
                 <Label id="perfil" style="-fx-font-size: 22px; -fx-font-weight: bold;" text="Operador" />
                 <Label style="-fx-font-weight: bold;" text="Nueva orden" />
                 <Label fx:id="etiquetaMonto" text="Monto (MXN)" />

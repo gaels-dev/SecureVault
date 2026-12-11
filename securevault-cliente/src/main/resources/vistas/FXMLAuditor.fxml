@@ -3,19 +3,22 @@
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 
-<ScrollPane fitToWidth="true" minWidth="600" minHeight="500"
+<ScrollPane fitToWidth="true" minWidth="600" minHeight="500" stylesheets="@auditor.css"
             xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="mx.uv.securevault.cliente.controlador.FXMLAuditorController">
     <content>
         <VBox spacing="10">
             <padding><Insets top="24" right="24" bottom="24" left="24"/></padding>
-            <fx:include fx:id="sesion" source="FXMLSesion.fxml"/>
+            <HBox spacing="12">
+                <Label fx:id="identidad" id="identidad-sesion" wrapText="true"/>
+                <Button id="salir" text="Cerrar sesión" onAction="#cerrarSesion"/>
+            </HBox>
             <Label id="perfil" text="Oficial de Seguridad / Auditor" style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
             <HBox spacing="10">
                 <Label text="Bitácora de seguridad"/>
                 <Button fx:id="actualizarBitacora" text="Actualizar bitácora" onAction="#actualizarBitacora"/>
             </HBox>
-            <TableView fx:id="tablaBitacora" prefHeight="210">
+            <TableView fx:id="tablaBitacora" prefHeight="210" styleClass="tabla-auditoria">
                 <columns>
                     <TableColumn fx:id="columnaId" text="ID" minWidth="45" prefWidth="55"/>
                     <TableColumn fx:id="columnaFecha" text="Fecha (UTC)" minWidth="160" prefWidth="165"/>
@@ -29,7 +32,7 @@
             <Label text="Verificación de integridad" style="-fx-font-weight: bold;"/>
             <Button fx:id="verificar" text="Verificar integridad" onAction="#verificarIntegridad"/>
             <Label fx:id="estadoIntegridad" minHeight="20" wrapText="true"/>
-            <TableView fx:id="resultados" prefHeight="210">
+            <TableView fx:id="resultados" prefHeight="210" styleClass="tabla-auditoria">
                 <columns>
                     <TableColumn fx:id="resultadoOrigen" text="Origen" minWidth="65" prefWidth="75"/>
                     <TableColumn fx:id="resultadoId" text="ID" minWidth="45" prefWidth="55"/>

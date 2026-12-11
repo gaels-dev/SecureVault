@@ -62,7 +62,8 @@ public final class FXMLSupervisorController {
     @FXML private Label firmaSolicitante;
     @FXML private Label estado;
     @FXML private FXMLTecladoMfaController tecladoController;
-    @FXML private FXMLSesionController sesionController;
+    @FXML private Label identidad;
+    private Runnable cerrar;
     private SesionCliente sesion;
     private boolean activo = true;
     private Task<?> operacion;
@@ -83,7 +84,8 @@ public final class FXMLSupervisorController {
     public void configurarSesion(SesionCliente sesion, Runnable cerrar, Consumer<String> invalidar) {
         this.sesion = sesion;
         this.sesionInvalida = invalidar;
-        sesionController.configurar(sesion, cerrar);
+        this.cerrar = cerrar;
+        identidad.setText(sesion.getUsuario() + " — " + sesion.getRol().getTitulo());
         actualizarOrdenes();
     }
 
@@ -320,6 +322,11 @@ public final class FXMLSupervisorController {
 
     public void mostrarAviso(String mensaje) {
         estado.setText(mensaje);
+    }
+
+    @FXML
+    private void cerrarSesion() {
+        cerrar.run();
     }
 
     @FXML

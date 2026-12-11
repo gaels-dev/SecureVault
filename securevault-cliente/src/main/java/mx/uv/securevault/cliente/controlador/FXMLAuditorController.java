@@ -46,7 +46,8 @@ public final class FXMLAuditorController {
     @FXML private TextArea detalleSeleccionado;
     @FXML private Label estadoConsulta;
     @FXML private Label estadoIntegridad;
-    @FXML private FXMLSesionController sesionController;
+    @FXML private Label identidad;
+    private Runnable cerrar;
     private String ultimaVerificacion = "";
     private SesionCliente sesion;
     private ServicioAuditoriaCliente servicio = new ServicioAuditoriaCliente();
@@ -62,7 +63,8 @@ public final class FXMLAuditorController {
     public void configurarSesion(SesionCliente sesion, Runnable cerrar, Consumer<String> invalidar) {
         this.sesion = sesion;
         sesionInvalida = invalidar;
-        sesionController.configurar(sesion, cerrar);
+        this.cerrar = cerrar;
+        identidad.setText(sesion.getUsuario() + " — " + sesion.getRol().getTitulo());
         estadoIntegridad.setText("Aún no se ha recibido una verificación de integridad.");
         actualizarBitacora();
     }
@@ -102,14 +104,14 @@ public final class FXMLAuditorController {
             @Override
             protected void updateItem(ResultadoRegistro resultado, boolean vacio) {
                 super.updateItem(resultado, vacio);
-                setStyle("");
+                getStyleClass().removeAll("integridad-correcta", "integridad-alterada");
                 setAccessibleText("");
                 if (!vacio && resultado != null) {
-                    String estilo = "-fx-background-color: #e8f5e9;";
+                    String estilo = "integridad-correcta";
                     if (!resultado.isCorrecto()) {
-                        estilo = "-fx-background-color: #ffebee;";
+                        estilo = "integridad-alterada";
                     }
-                    setStyle(estilo);
+                    getStyleClass().add(estilo);
                     setAccessibleText(resultado.getResultado() + ": " + resultado.getMotivo());
                 }
             }
@@ -303,6 +305,11 @@ public final class FXMLAuditorController {
 
     public void mostrarAviso(String mensaje) {
         estadoConsulta.setText(mensaje);
+    }
+
+    @FXML
+    private void cerrarSesion() {
+        cerrar.run();
     }
 
     private void seleccionarRegistro(ObservableValue<? extends RegistroAuditoria> campo,

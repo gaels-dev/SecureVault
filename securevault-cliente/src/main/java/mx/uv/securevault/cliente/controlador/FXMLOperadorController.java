@@ -53,7 +53,8 @@ public final class FXMLOperadorController {
     @FXML private Button quitar;
     @FXML private Button revisar;
     @FXML private Button editar;
-    @FXML private FXMLSesionController sesionController;
+    @FXML private Label identidad;
+    private Runnable cerrar;
     private final List<File> archivos = new ArrayList<>();
     private ServicioOrdenesCliente servicio = new ServicioOrdenesCliente();
     private Firmador firmador = DialogosCliente::firmar;
@@ -79,7 +80,8 @@ public final class FXMLOperadorController {
     public void configurarSesion(SesionCliente sesion, Runnable cerrar, Consumer<String> sesionInvalida) {
         this.sesion = sesion;
         this.sesionInvalida = sesionInvalida;
-        sesionController.configurar(sesion, cerrar);
+        this.cerrar = cerrar;
+        identidad.setText(sesion.getUsuario() + " — " + sesion.getRol().getTitulo());
         estado.setText("Completa los datos, revisa la orden y confirma su firma y envío.");
         actualizarControles();
     }
@@ -431,6 +433,11 @@ public final class FXMLOperadorController {
 
     public void mostrarAviso(String mensaje) {
         estado.setText(mensaje);
+    }
+
+    @FXML
+    private void cerrarSesion() {
+        cerrar.run();
     }
 
     private void actualizarControles() {

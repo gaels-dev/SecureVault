@@ -1,0 +1,27 @@
+.tabla-auditoria .table-row-cell.integridad-correcta {
+    -fx-background-color: #e8f5e9;
+}
+
+.tabla-auditoria .table-row-cell.integridad-alterada {
+    -fx-background-color: #ffebee;
+}
+
+.tabla-auditoria .table-row-cell:filled:selected {
+    -fx-background-color: #d6e8fa;
+    -fx-background-insets: 0;
+    -fx-border-color: #2b6cb0;
+    -fx-border-width: 1 0 1 0;
+}
+
+.tabla-auditoria .table-row-cell.integridad-correcta:filled:selected {
+    -fx-background-color: #c8e6c9;
+}
+
+.tabla-auditoria .table-row-cell.integridad-alterada:filled:selected {
+    -fx-background-color: #ffcdd2;
+}
+
+.tabla-auditoria .table-cell,
+.tabla-auditoria .table-row-cell:filled:selected .table-cell {
+    -fx-text-fill: #17202a;
+}
