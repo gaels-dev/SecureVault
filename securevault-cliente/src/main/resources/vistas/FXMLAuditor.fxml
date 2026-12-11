@@ -13,7 +13,7 @@
             <Label id="perfil" text="Oficial de Seguridad / Auditor" style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
             <HBox spacing="10">
                 <Label text="Bitácora de seguridad"/>
-                <Button fx:id="actualizarBitacora" text="Actualizar bitácora" disable="true"/>
+                <Button fx:id="actualizarBitacora" text="Actualizar bitácora" onAction="#actualizarBitacora"/>
             </HBox>
             <TableView fx:id="tablaBitacora" prefHeight="210">
                 <columns>
@@ -23,22 +23,25 @@
                     <TableColumn fx:id="columnaAccion" text="Evento" minWidth="95" prefWidth="120"/>
                     <TableColumn fx:id="columnaDetalle" text="Detalle" minWidth="150" prefWidth="200"/>
                 </columns>
-                <placeholder><Label text="Consulta pendiente de integrar con Core."/></placeholder>
+                <placeholder><Label text="Consulta la bitácora de seguridad."/></placeholder>
             </TableView>
             <Label fx:id="estadoConsulta" wrapText="true"/>
             <Label text="Verificación de integridad" style="-fx-font-weight: bold;"/>
-            <Button fx:id="verificar" text="Verificar integridad" disable="true"/>
+            <Button fx:id="verificar" text="Verificar integridad" onAction="#verificarIntegridad"/>
             <Label fx:id="estadoIntegridad" minHeight="20" wrapText="true"/>
             <TableView fx:id="resultados" prefHeight="210">
                 <columns>
+                    <TableColumn fx:id="resultadoOrigen" text="Origen" minWidth="65" prefWidth="75"/>
                     <TableColumn fx:id="resultadoId" text="ID" minWidth="45" prefWidth="55"/>
                     <TableColumn fx:id="resultadoFecha" text="Fecha (UTC)" minWidth="160" prefWidth="165"/>
-                    <TableColumn fx:id="resultadoEvento" text="Evento" minWidth="95" prefWidth="120"/>
+                    <TableColumn fx:id="resultadoEvento" text="Evento / estado" minWidth="95" prefWidth="120"/>
                     <TableColumn fx:id="resultadoEstado" text="Resultado" minWidth="90" prefWidth="95"/>
                     <TableColumn fx:id="resultadoMotivo" text="Causa del fallo" minWidth="150" prefWidth="200"/>
                 </columns>
                 <placeholder><Label text="Aún no se ha recibido una verificación."/></placeholder>
             </TableView>
+            <Label text="Detalle completo de la selección"/>
+            <TextArea fx:id="detalleSeleccionado" editable="false" wrapText="true" prefRowCount="5"/>
         </VBox>
     </content>
 </ScrollPane>

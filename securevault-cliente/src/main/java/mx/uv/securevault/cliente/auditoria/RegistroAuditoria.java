@@ -44,4 +44,10 @@ public final class RegistroAuditoria {
     public String getEvento() { return evento; }
     public String getUsuario() { return usuario; }
     public String getDetalle() { return detalle; }
+
+    public String detalleCompleto() {
+        String texto = "Registro: " + id + "\nFecha (UTC): " + getFecha() + "\nUsuario: "
+                + usuario + "\nEvento: " + evento + "\nDetalle: " + detalle;
+        return texto;
+    }
 }

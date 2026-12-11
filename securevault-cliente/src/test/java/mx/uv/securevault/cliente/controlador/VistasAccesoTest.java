@@ -28,6 +28,7 @@ import mx.uv.securevault.cliente.acceso.ProxyAccesoPrueba;
 import mx.uv.securevault.cliente.acceso.RolCliente;
 import mx.uv.securevault.cliente.acceso.SesionCliente;
 import mx.uv.securevault.cliente.auditoria.RegistroAuditoria;
+import mx.uv.securevault.cliente.auditoria.ProxyAuditoriaPrueba;
 import mx.uv.securevault.cliente.auditoria.ResultadoRegistro;
 import mx.uv.securevault.cliente.ordenes.OrdenSupervisor;
 import mx.uv.securevault.cliente.ordenes.PreparacionPerfilesTest;
@@ -45,11 +46,13 @@ import static org.junit.Assert.*;
 public class VistasAccesoTest {
     private static ProxyAccesoPrueba proxy;
     private static ProxySupervisorPrueba proxySupervisor;
+    private static ProxyAuditoriaPrueba proxyAuditor;
     private final AtomicReference<SesionCliente> recibida = new AtomicReference<>();
     private Scene escena;
     private FXMLLoginController control;
     private FXMLOperadorController operador;
     private FXMLSupervisorController supervisor;
+    private FXMLAuditorController auditor;
 
     @BeforeClass
     public static void preparar() throws Exception {
@@ -57,12 +60,14 @@ public class VistasAccesoTest {
         Platform.setImplicitExit(false);
         proxy = new ProxyAccesoPrueba();
         proxySupervisor = new ProxySupervisorPrueba();
+        proxyAuditor = new ProxyAuditoriaPrueba();
     }
 
     @AfterClass
     public static void terminar() throws Exception {
         proxy.close();
         proxySupervisor.close();
+        proxyAuditor.close();
     }
 
     private void crearLogin() {
@@ -193,6 +198,7 @@ public class VistasAccesoTest {
             ((FXMLSupervisorController) controlador).configurarServicio(proxySupervisor.servicio());
             ((FXMLSupervisorController) controlador).configurarSesion(sesion, cerrar);
         } else {
+            ((FXMLAuditorController) controlador).configurarServicio(proxyAuditor.servicio());
             ((FXMLAuditorController) controlador).configurarSesion(sesion, cerrar);
         }
     }
@@ -710,7 +716,7 @@ public class VistasAccesoTest {
                 javafx.scene.control.TableView<?> tabla = (javafx.scene.control.TableView<?>) escena.lookup("#tablaBitacora");
                 javafx.scene.control.TableView<?> resultados = (javafx.scene.control.TableView<?>) escena.lookup("#resultados");
                 assertEquals(5, tabla.getColumns().size());
-                assertEquals(5, resultados.getColumns().size());
+                assertEquals(6, resultados.getColumns().size());
                 assertEquals(2, resultados.getItems().size());
                 assertTrue(((Label) escena.lookup("#estadoIntegridad")).getText().contains("Integridad comprometida"));
                 auditor.mostrarFalloConsulta();
@@ -718,10 +724,6 @@ public class VistasAccesoTest {
                 assertTrue(((Label) escena.lookup("#estadoConsulta")).getText().contains("consulta anterior"));
                 auditor.mostrarFalloVerificacion();
                 assertEquals(2, resultados.getItems().size());
-                assertThrows(IllegalArgumentException.class,
-                        () -> auditor.mostrarVerificacion(Arrays.asList(
-                                new ResultadoRegistro(segundo, true, ""),
-                                new ResultadoRegistro(primero, true, "")), java.time.Instant.now()));
                 auditor.mostrarVerificacion(java.util.Collections.emptyList(), java.time.Instant.now());
                 String vacio = ((Label) escena.lookup("#estadoIntegridad")).getText();
                 assertTrue(vacio.contains("No había registros"));
@@ -732,6 +734,205 @@ public class VistasAccesoTest {
                 auditor.limpiar();
             }
         });
+    }
+
+    private void crearAuditor(ProxyAuditoriaPrueba remoto, SesionCliente sesion) throws Exception {
+        ejecutarFx(new Runnable() {
+            @Override public void run() {
+                auditor = (FXMLAuditorController) cargarVista("FXMLAuditor.fxml");
+                auditor.configurarServicio(remoto.servicio());
+                auditor.configurarSesion(sesion, new Runnable() {
+                    @Override public void run() { }
+                });
+            }
+        });
+        esperarAuditor();
+    }
+
+    private void esperarAuditor() throws Exception {
+        for (int intento = 0; intento < 200; intento++) {
+            AtomicBoolean ocupado = new AtomicBoolean();
+            ejecutarFx(new Runnable() {
+                @Override public void run() { ocupado.set(auditor.estaOcupado()); }
+            });
+            if (!ocupado.get()) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        fail("No terminó la operación del Auditor");
+    }
+
+    private void ejecutarAuditoria() throws Exception {
+        ejecutarFx(new Runnable() {
+            @Override public void run() {
+                assertFalse(escena.lookup("#verificar").isDisabled());
+                ((Button) escena.lookup("#verificar")).fire();
+                assertTrue(escena.lookup("#verificar").isDisabled());
+                assertTrue(escena.lookup("#actualizarBitacora").isDisabled());
+            }
+        });
+        esperarAuditor();
+    }
+
+    @Test
+    public void auditorConsultaVerificaYDistingueFallosDeOrdenesConSuDetalleCompleto() throws Exception {
+        try (ProxyAuditoriaPrueba remoto = new ProxyAuditoriaPrueba();
+                SesionCliente sesion = new SesionCliente(
+                        ProxyAccesoPrueba.datosSesion("auditor_prueba", RolCliente.OFICIAL_SEGURIDAD))) {
+            crearAuditor(remoto, sesion);
+            try {
+                ejecutarFx(new Runnable() {
+                    @Override public void run() {
+                        javafx.scene.control.TableView<?> tabla =
+                                (javafx.scene.control.TableView<?>) escena.lookup("#tablaBitacora");
+                        assertEquals(1, tabla.getItems().size());
+                        tabla.getSelectionModel().select(0);
+                        assertTrue(((TextArea) escena.lookup("#detalleSeleccionado")).getText().contains("Detalle completo"));
+                    }
+                });
+                ejecutarAuditoria();
+                ejecutarFx(new Runnable() {
+                    @Override public void run() {
+                        assertTrue(((Label) escena.lookup("#estadoIntegridad")).getText().contains("Sin inconsistencias"));
+                    }
+                });
+                remoto.ordenAlterada = true;
+                ejecutarAuditoria();
+                comprobarResultadoOrden();
+            } finally {
+                ejecutarFx(auditor::limpiar);
+            }
+        }
+    }
+
+    private void comprobarResultadoOrden() throws Exception {
+        ejecutarFx(new Runnable() {
+            @Override public void run() {
+                javafx.scene.control.TableView<?> tabla =
+                        (javafx.scene.control.TableView<?>) escena.lookup("#resultados");
+                assertEquals(2, tabla.getItems().size());
+                assertEquals("Bitácora", ((ResultadoRegistro) tabla.getItems().get(0)).getOrigen());
+                assertEquals("Orden", ((ResultadoRegistro) tabla.getItems().get(1)).getOrigen());
+                tabla.getSelectionModel().select(1);
+                assertTrue(((TextArea) escena.lookup("#detalleSeleccionado")).getText().contains("firma del autorizador"));
+                assertTrue(((Label) escena.lookup("#estadoIntegridad")).getText().contains("Integridad comprometida"));
+                assertTrue(((Label) escena.lookup("#estadoIntegridad")).getText().contains("Órdenes: 1"));
+            }
+        });
+    }
+
+    @Test
+    public void auditorConservaLosResultadosAnterioresSiFallaOtraConsultaOVerificacion() throws Exception {
+        try (ProxyAuditoriaPrueba remoto = new ProxyAuditoriaPrueba();
+                SesionCliente sesion = new SesionCliente(
+                        ProxyAccesoPrueba.datosSesion("auditor_prueba", RolCliente.OFICIAL_SEGURIDAD))) {
+            crearAuditor(remoto, sesion);
+            try {
+                ejecutarAuditoria();
+                remoto.omitirOrdenes = true;
+                ejecutarAuditoria();
+                remoto.errorConsulta = "CORE_NO_DISPONIBLE";
+                ejecutarFx(new Runnable() {
+                    @Override public void run() { ((Button) escena.lookup("#actualizarBitacora")).fire(); }
+                });
+                esperarAuditor();
+                ejecutarFx(new Runnable() {
+                    @Override public void run() {
+                        assertEquals(2, ((javafx.scene.control.TableView<?>) escena.lookup("#resultados")).getItems().size());
+                        assertEquals(1, ((javafx.scene.control.TableView<?>) escena.lookup("#tablaBitacora")).getItems().size());
+                        assertTrue(((Label) escena.lookup("#estadoConsulta")).getText().contains("consulta anterior"));
+                        Label estado = (Label) escena.lookup("#estadoIntegridad");
+                        assertTrue(estado.getText().contains("revisión anterior"));
+                        assertEquals("", estado.getStyle());
+                    }
+                });
+            } finally {
+                ejecutarFx(auditor::limpiar);
+            }
+        }
+    }
+
+    @Test
+    public void auditorNoPresentaUnaRespuestaVaciaComoIntegridadConfirmada() throws Exception {
+        try (ProxyAuditoriaPrueba remoto = new ProxyAuditoriaPrueba();
+                SesionCliente sesion = new SesionCliente(
+                        ProxyAccesoPrueba.datosSesion("auditor_prueba", RolCliente.OFICIAL_SEGURIDAD))) {
+            remoto.vacia = true;
+            crearAuditor(remoto, sesion);
+            try {
+                ejecutarAuditoria();
+                ejecutarFx(new Runnable() {
+                    @Override public void run() {
+                        Label estado = (Label) escena.lookup("#estadoIntegridad");
+                        assertTrue(estado.getText().contains("No había registros"));
+                        assertFalse(estado.getText().contains("Sin inconsistencias"));
+                        assertEquals("", estado.getStyle());
+                        assertTrue(((javafx.scene.control.TableView<?>) escena.lookup("#resultados")).getItems().isEmpty());
+                    }
+                });
+            } finally {
+                ejecutarFx(auditor::limpiar);
+            }
+        }
+    }
+
+    @Test
+    public void auditorNotificaLaSesionRevocadaYNoInventaRegistros() throws Exception {
+        AtomicReference<String> aviso = new AtomicReference<>();
+        try (ProxyAuditoriaPrueba remoto = new ProxyAuditoriaPrueba();
+                SesionCliente sesion = new SesionCliente(
+                        ProxyAccesoPrueba.datosSesion("auditor_prueba", RolCliente.OFICIAL_SEGURIDAD))) {
+            remoto.errorConsulta = "TOKEN_REVOCADO";
+            ejecutarFx(new Runnable() {
+                @Override public void run() {
+                    auditor = (FXMLAuditorController) cargarVista("FXMLAuditor.fxml");
+                    auditor.configurarServicio(remoto.servicio());
+                    auditor.configurarSesion(sesion, new Runnable() {
+                        @Override public void run() { }
+                    }, aviso::set);
+                }
+            });
+            esperarAuditor();
+            try {
+                assertTrue(aviso.get().contains("TOKEN_REVOCADO"));
+                ejecutarFx(new Runnable() {
+                    @Override public void run() {
+                        assertTrue(((javafx.scene.control.TableView<?>) escena.lookup("#tablaBitacora")).getItems().isEmpty());
+                    }
+                });
+            } finally {
+                ejecutarFx(auditor::limpiar);
+            }
+        }
+    }
+
+    @Test
+    public void auditorIgnoraUnaRespuestaQueLlegaDespuesDeLimpiarElPerfil() throws Exception {
+        try (ProxyAuditoriaPrueba remoto = new ProxyAuditoriaPrueba();
+                SesionCliente sesion = new SesionCliente(
+                        ProxyAccesoPrueba.datosSesion("auditor_prueba", RolCliente.OFICIAL_SEGURIDAD))) {
+            crearAuditor(remoto, sesion);
+            remoto.pausar();
+            ejecutarFx(new Runnable() {
+                @Override public void run() {
+                    ((Button) escena.lookup("#verificar")).fire();
+                    assertTrue(auditor.estaOcupado());
+                    assertTrue(escena.lookup("#actualizarBitacora").isDisabled());
+                }
+            });
+            assertTrue(remoto.recibida.await(5, TimeUnit.SECONDS));
+            ejecutarFx(auditor::limpiar);
+            remoto.continuar();
+            esperarAuditor();
+            ejecutarFx(new Runnable() {
+                @Override public void run() {
+                    assertTrue(((javafx.scene.control.TableView<?>) escena.lookup("#resultados")).getItems().isEmpty());
+                    assertEquals("", ((Label) escena.lookup("#estadoIntegridad")).getText());
+                    assertTrue(escena.lookup("#verificar").isDisabled());
+                }
+            });
+        }
     }
 
     private Object cargarVista(String archivo) {

@@ -123,6 +123,7 @@ public final class SecurevaultCliente extends Application {
     private Runnable limpiezaPerfil;
     private FXMLOperadorController operadorActivo;
     private FXMLSupervisorController supervisorActivo;
+    private FXMLAuditorController auditorActivo;
 
     @Override
     public void start(Stage ventana) throws IOException {
@@ -166,7 +167,8 @@ public final class SecurevaultCliente extends Application {
             limpiezaPerfil = supervisor::limpiar;
         } else if (control instanceof FXMLAuditorController) {
             FXMLAuditorController auditor = (FXMLAuditorController) control;
-            auditor.configurarSesion(sesion, this::cerrarSesion);
+            auditorActivo = auditor;
+            auditor.configurarSesion(sesion, this::cerrarSesion, this::sesionNoValida);
             limpiezaPerfil = auditor::limpiar;
         } else {
             throw new IllegalStateException("Vista de sesión inválida");
@@ -282,11 +284,13 @@ public final class SecurevaultCliente extends Application {
         }
         operadorActivo = null;
         supervisorActivo = null;
+        auditorActivo = null;
     }
 
     private boolean operacionPendiente() {
         boolean pendiente = (operadorActivo != null && operadorActivo.estaOcupado())
-                || (supervisorActivo != null && supervisorActivo.estaOcupado());
+                || (supervisorActivo != null && supervisorActivo.estaOcupado())
+                || (auditorActivo != null && auditorActivo.estaOcupado());
         return pendiente;
     }
 
@@ -295,6 +299,8 @@ public final class SecurevaultCliente extends Application {
             operadorActivo.mostrarAviso(mensaje);
         } else if (supervisorActivo != null) {
             supervisorActivo.mostrarAviso(mensaje);
+        } else if (auditorActivo != null) {
+            auditorActivo.mostrarAviso(mensaje);
         }
     }
 

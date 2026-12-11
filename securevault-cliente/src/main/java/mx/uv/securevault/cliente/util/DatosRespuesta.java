@@ -53,6 +53,15 @@ public final class DatosRespuesta {
     }
 
     public static int entero(JsonObject datos, String campo) throws OperacionException {
+        try {
+            int numero = Math.toIntExact(enteroLargo(datos, campo));
+            return numero;
+        } catch (ArithmeticException ex) {
+            throw invalida();
+        }
+    }
+
+    public static long enteroLargo(JsonObject datos, String campo) throws OperacionException {
         JsonElement valor = null;
         if (datos != null) {
             valor = datos.get(campo);
@@ -61,7 +70,7 @@ public final class DatosRespuesta {
             throw invalida();
         }
         try {
-            int numero = valor.getAsBigDecimal().intValueExact();
+            long numero = valor.getAsBigDecimal().longValueExact();
             if (numero <= 0) {
                 throw invalida();
             }
@@ -97,5 +106,22 @@ public final class DatosRespuesta {
             throw invalida();
         }
         return valor.getAsJsonArray();
+    }
+
+    public static String textoOpcional(JsonObject datos, String campo) throws OperacionException {
+        JsonElement valor = datos.get(campo);
+        if (valor == null || !valor.isJsonPrimitive() || !valor.getAsJsonPrimitive().isString()
+                || valor.getAsString().length() > 8192) {
+            throw invalida();
+        }
+        return valor.getAsString();
+    }
+
+    public static boolean booleano(JsonObject datos, String campo) throws OperacionException {
+        JsonElement valor = datos.get(campo);
+        if (valor == null || !valor.isJsonPrimitive() || !valor.getAsJsonPrimitive().isBoolean()) {
+            throw invalida();
+        }
+        return valor.getAsBoolean();
     }
 }
