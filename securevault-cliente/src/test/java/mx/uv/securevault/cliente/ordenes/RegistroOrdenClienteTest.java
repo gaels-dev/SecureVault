@@ -55,7 +55,7 @@ public class RegistroOrdenClienteTest {
     }
 
     @Test
-    public void rechazaCambiosPosterioresALaRevisionYConservaElContenidoPreparado() throws Exception {
+    public void conservaLaCopiaRevisadaAunqueElArchivoCambieAntesDeFirmar() throws Exception {
         File archivo = archivo();
         SolicitudOrden revisada = revisar(archivo);
         SolicitudOrden otraRevision = revisar(archivo);
@@ -64,7 +64,11 @@ public class RegistroOrdenClienteTest {
                 SesionCliente sesion = sesion(RolCliente.OPERADOR);
                 SolicitudOrden preparada = preparar(revisada, proxy)) {
             Files.write(archivo.toPath(), "%PDF-alterado".getBytes(StandardCharsets.UTF_8));
-            assertThrows(IOException.class, otraRevision::prepararFirma);
+            otraRevision.prepararFirma();
+            otraRevision.establecerFirma(proxy.firmar(otraRevision.datosParaFirma()));
+            assertArrayEquals(original, Base64.getDecoder().decode(
+                    otraRevision.datosRegistro().getAsJsonArray("documentos").get(0).getAsString()));
+            otraRevision.close();
             assertEquals(501, proxy.servicio().registrar(sesion, preparada));
             String documento = proxy.getUltima().getDatos().getAsJsonArray("documentos").get(0).getAsString();
             assertArrayEquals(original, Base64.getDecoder().decode(documento));

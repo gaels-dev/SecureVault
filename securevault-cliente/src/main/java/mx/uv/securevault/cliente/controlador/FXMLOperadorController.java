@@ -55,14 +55,12 @@ public final class FXMLOperadorController {
     @FXML private Button editar;
     @FXML private FXMLSesionController sesionController;
     private final List<File> archivos = new ArrayList<>();
-    private final List<String> nombres = new ArrayList<>();
     private ServicioOrdenesCliente servicio = new ServicioOrdenesCliente();
     private Firmador firmador = DialogosCliente::firmar;
     private SesionCliente sesion;
     private Consumer<String> sesionInvalida;
     private SolicitudOrden ordenRevisada;
     private Task<List<DocumentoRespaldo>> tarea;
-    private Task<SolicitudOrden> preparacion;
     private Task<Integer> envio;
     private boolean firmando;
     private boolean incierto;
@@ -159,8 +157,7 @@ public final class FXMLOperadorController {
         int indice = respaldos.getSelectionModel().getSelectedIndex();
         if (indice >= 0 && !estaOcupado() && !incierto) {
             archivos.remove(indice);
-            nombres.remove(indice);
-            respaldos.getItems().setAll(nombres);
+            respaldos.getItems().remove(indice);
             actualizarContador();
             limpiarRevision();
             actualizarControles();
@@ -214,25 +211,30 @@ public final class FXMLOperadorController {
     private void revisionCompletada(List<File> nuevos, DatosOrden datos) {
         List<DocumentoRespaldo> documentos = tarea.getValue();
         tarea = null;
-        if (!activo) {
-            return;
+        try {
+            if (!activo) {
+                return;
+            }
+            archivos.clear();
+            archivos.addAll(nuevos);
+            respaldos.getItems().clear();
+            for (DocumentoRespaldo documento : documentos) {
+                respaldos.getItems().add(documento.toString());
+            }
+            actualizarContador();
+            if (datos != null && sesionValida()) {
+                ordenRevisada = new SolicitudOrden(sesion.getIdUsuario(), datos, documentos);
+                resumen.setText(ordenRevisada.resumen());
+                estado.setText("Revisa el resumen. Puedes confirmar la firma y el envío de la orden.");
+            } else {
+                estado.setText("Respaldos agregados. Completa los datos y revisa la orden.");
+            }
+            actualizarControles();
+        } finally {
+            for (DocumentoRespaldo documento : documentos) {
+                documento.close();
+            }
         }
-        archivos.clear();
-        archivos.addAll(nuevos);
-        nombres.clear();
-        for (DocumentoRespaldo documento : documentos) {
-            nombres.add(documento.toString());
-        }
-        respaldos.getItems().setAll(nombres);
-        actualizarContador();
-        if (datos != null && sesionValida()) {
-            ordenRevisada = new SolicitudOrden(sesion.getIdUsuario(), datos, documentos);
-            resumen.setText(ordenRevisada.resumen());
-            estado.setText("Revisa el resumen. Puedes confirmar la firma y el envío de la orden.");
-        } else {
-            estado.setText("Respaldos agregados. Completa los datos y revisa la orden.");
-        }
-        actualizarControles();
     }
 
     private void revisionFallida(WorkerStateEvent evento) {
@@ -266,43 +268,8 @@ public final class FXMLOperadorController {
         if (ordenRevisada == null) {
             return;
         }
-        final SolicitudOrden revisada = ordenRevisada;
-        preparacion = new Task<SolicitudOrden>() {
-            @Override
-            protected SolicitudOrden call() throws IOException {
-                revisada.prepararFirma();
-                return revisada;
-            }
-        };
-        preparacion.setOnSucceeded(this::preparacionCompletada);
-        preparacion.setOnFailed(this::preparacionFallida);
-        actualizarControles();
-        estado.setText("Comprobando los documentos antes de firmar…");
-        iniciarHilo(preparacion, "securevault-preparar-firma");
-    }
-
-    private void preparacionCompletada(WorkerStateEvent evento) {
-        SolicitudOrden recibida = preparacion.getValue();
-        preparacion = null;
-        if (!activo) {
-            recibida.close();
-            return;
-        }
-        ordenRevisada = recibida;
-        if (!sesionValida()) {
-            sesionInvalida.accept("La sesión expiró. Inicia sesión nuevamente.");
-            return;
-        }
+        ordenRevisada.prepararFirma();
         solicitarFirma();
-    }
-
-    private void preparacionFallida(WorkerStateEvent evento) {
-        preparacion = null;
-        if (activo) {
-            limpiarRevision();
-            actualizarControles();
-            estado.setText("Un respaldo no está disponible o cambió desde la revisión. Revisa nuevamente la orden.");
-        }
     }
 
     private void solicitarFirma() {
@@ -378,7 +345,6 @@ public final class FXMLOperadorController {
         beneficiario.clear();
         descripcion.clear();
         archivos.clear();
-        nombres.clear();
         respaldos.getItems().clear();
         actualizarContador();
         actualizarControles();
@@ -447,7 +413,7 @@ public final class FXMLOperadorController {
     }
 
     public boolean estaOcupado() {
-        boolean ocupado = tarea != null || preparacion != null || envio != null || firmando;
+        boolean ocupado = tarea != null || envio != null || firmando;
         return ocupado;
     }
 
@@ -518,7 +484,6 @@ public final class FXMLOperadorController {
         beneficiario.clear();
         descripcion.clear();
         archivos.clear();
-        nombres.clear();
         respaldos.getItems().clear();
         sesion = null;
     }

@@ -1,6 +1,9 @@
 package mx.uv.securevault.cliente.ordenes;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -12,12 +15,16 @@ import mx.uv.securevault.common.seguridad.HashSHA256;
  * @author gaels
  */
 public final class OrdenSupervisor {
+    public enum TipoDecision { APROBADA, RECHAZADA }
+    private String fechaDecision;
     private final int id;
     private final int solicitanteId;
     private final String solicitante;
-    private DatosOrden datos;
+    private String descripcion;
     private Instant fecha;
     private String estado;
+    private String monto;
+    private String beneficiario;
     private List<DocumentoOrden> documentos = Collections.emptyList();
     private String hashFirma;
     private String estadoFirma = "sin comprobación recibida.";
@@ -31,12 +38,36 @@ public final class OrdenSupervisor {
         this.solicitante = solicitante;
     }
 
+    public OrdenSupervisor(int id, String solicitante) {
+        if (id <= 0 || solicitante == null || solicitante.trim().isEmpty()) {
+            throw new IllegalArgumentException("La identidad de la orden está incompleta.");
+        }
+        this.id = id;
+        this.solicitanteId = 0;
+        this.solicitante = solicitante;
+    }
+
+    public void completarResumen(String monto, String beneficiario, Instant fecha) {
+        this.monto = monto;
+        this.beneficiario = beneficiario;
+        this.fecha = fecha;
+    }
+
+    public void establecerEstado(String estado) {
+        if (!("PENDIENTE".equals(estado) || "APROBADA".equals(estado) || "RECHAZADA".equals(estado))) {
+            throw new IllegalArgumentException("Estado de orden inválido.");
+        }
+        this.estado = estado;
+    }
+
     public void completar(DatosOrden datos, Instant fecha, String estado) {
         if (datos == null || fecha == null || !("PENDIENTE".equals(estado)
                 || "APROBADA".equals(estado) || "RECHAZADA".equals(estado))) {
             throw new IllegalArgumentException("El detalle de la orden está incompleto.");
         }
-        this.datos = datos;
+        monto = datos.getMonto();
+        beneficiario = datos.getBeneficiario();
+        descripcion = datos.getDescripcion();
         this.fecha = fecha;
         this.estado = estado;
         documentos = Collections.emptyList();
@@ -55,7 +86,7 @@ public final class OrdenSupervisor {
     }
 
     public void establecerFirmaVerificada(byte[] firmaOperador) {
-        if (firmaOperador == null || firmaOperador.length == 0 || datos == null) {
+        if (firmaOperador == null || firmaOperador.length == 0 || descripcion == null) {
             throw new IllegalArgumentException("Falta la firma verificada del Operador.");
         }
         hashFirma = HashSHA256.calcularHex(firmaOperador);
@@ -85,16 +116,16 @@ public final class OrdenSupervisor {
 
     public String getMonto() {
         String texto = "Detalle pendiente";
-        if (datos != null) {
-            texto = datos.getMonto() + " MXN";
+        if (monto != null) {
+            texto = monto;
         }
         return texto;
     }
 
     public String getBeneficiario() {
         String texto = "Detalle pendiente";
-        if (datos != null) {
-            texto = datos.getBeneficiario();
+        if (beneficiario != null) {
+            texto = beneficiario;
         }
         return texto;
     }
@@ -109,11 +140,29 @@ public final class OrdenSupervisor {
 
     public String detalle() {
         String texto = "El detalle de la orden todavía no está disponible.";
-        if (datos != null) {
-            texto = "Orden: " + id + "\nSolicitante: " + solicitante + "\nMonto: " + getMonto()
-                    + "\nBeneficiario: " + datos.getBeneficiario() + "\nDescripción: "
-                    + datos.getDescripcion() + "\nFecha (UTC): " + getFechaTexto() + "\nEstado: " + estado;
+        if (descripcion != null) {
+            texto = "Orden: " + id + "\nSolicitante: " + solicitante + "\nMonto: " + getMonto() + " MXN"
+                    + "\nBeneficiario: " + beneficiario + "\nDescripción: "
+                    + descripcion + "\nFecha (UTC): " + getFechaTexto() + "\nEstado: " + estado;
         }
         return texto;
+    }
+
+    public byte[] prepararDecision(TipoDecision decision, int supervisorId) {
+        if (decision == null || supervisorId <= 0 || solicitanteId <= 0 || supervisorId == solicitanteId) {
+            throw new IllegalArgumentException("No puedes resolver una orden propia.");
+        }
+        if (!"PENDIENTE".equals(estado) || hashFirma == null) {
+            throw new IllegalArgumentException("La orden debe estar pendiente y su firma verificada por Core.");
+        }
+        fechaDecision = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss")
+                .withZone(ZoneOffset.UTC).format(Instant.now());
+        String cadena = id + "|" + decision.name() + "|" + hashFirma + "|" + supervisorId + "|" + fechaDecision;
+        byte[] datos = cadena.getBytes(StandardCharsets.UTF_8);
+        return datos;
+    }
+
+    public String getFechaDecision() {
+        return fechaDecision;
     }
 }

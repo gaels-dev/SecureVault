@@ -1,6 +1,7 @@
 package mx.uv.securevault.cliente.controlador;
 
 import java.util.List;
+import java.time.Instant;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -9,7 +10,6 @@ import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.util.Callback;
 import mx.uv.securevault.cliente.acceso.SesionCliente;
-import mx.uv.securevault.cliente.auditoria.InformeIntegridad;
 import mx.uv.securevault.cliente.auditoria.RegistroAuditoria;
 import mx.uv.securevault.cliente.auditoria.ResultadoRegistro;
 import mx.uv.securevault.cliente.util.ColumnasVista;
@@ -95,15 +95,49 @@ public final class FXMLAuditorController {
         estadoIntegridad.setText("Aún no se ha recibido una verificación de integridad para esta consulta.");
     }
 
-    void mostrarVerificacion(InformeIntegridad informe) {
-        resultados.getItems().setAll(informe.getResultados());
+    void mostrarVerificacion(List<ResultadoRegistro> informe, Instant fecha) {
+        int fallos = contarFallos(informe, fecha);
+        String resumen = resumir(informe, fallos);
+        ultimaVerificacion = resumen + " Verificación (UTC): " + ColumnasVista.fecha(fecha) + ".";
+        resultados.getItems().setAll(informe);
         resultados.setPlaceholder(new Label("No había registros para verificar."));
-        ultimaVerificacion = informe.resumen();
         estadoIntegridad.setText(ultimaVerificacion);
         estadoIntegridad.setStyle("-fx-text-fill: #256029;");
-        if (informe.tieneFallos()) {
+        if (fallos > 0) {
             estadoIntegridad.setStyle("-fx-text-fill: #a51b1b; -fx-font-weight: bold;");
         }
+    }
+
+    private int contarFallos(List<ResultadoRegistro> informe, Instant fecha) {
+        if (informe == null || fecha == null) {
+            throw new IllegalArgumentException("La verificación está incompleta.");
+        }
+        long anterior = 0;
+        int fallos = 0;
+        for (ResultadoRegistro resultado : informe) {
+            if (resultado == null || resultado.getId() <= anterior) {
+                throw new IllegalArgumentException("Los resultados deben estar ordenados y sin repeticiones.");
+            }
+            anterior = resultado.getId();
+            if (!resultado.isCorrecto()) {
+                fallos++;
+            }
+        }
+        return fallos;
+    }
+
+    private String resumir(List<ResultadoRegistro> informe, int fallos) {
+        String resumen = "No había registros para verificar.";
+        if (!informe.isEmpty()) {
+            String estado = "Sin inconsistencias detectadas";
+            if (fallos > 0) {
+                estado = "Integridad comprometida";
+            }
+            resumen = estado + ". Examinados: " + informe.size() + ". Correctos: "
+                    + (informe.size() - fallos) + ". Con fallos: " + fallos + ". IDs incluidos: "
+                    + informe.get(0).getId() + " a " + informe.get(informe.size() - 1).getId() + ".";
+        }
+        return resumen;
     }
 
     void mostrarFalloConsulta() {

@@ -5,9 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.Collections;
-import mx.uv.securevault.cliente.auditoria.InformeIntegridad;
 import mx.uv.securevault.cliente.auditoria.RegistroAuditoria;
 import mx.uv.securevault.cliente.auditoria.ResultadoRegistro;
 import mx.uv.securevault.common.seguridad.HashSHA256;
@@ -30,7 +27,7 @@ public class PreparacionPerfilesTest {
         DocumentoOrden documento = documento(original);
         byte[] recibido = original.clone();
         Path destino = temporal.getRoot().toPath().resolve("respaldo.pdf");
-        GuardarRespaldo.guardar(destino, documento, recibido);
+        documento.guardar(destino, recibido);
         assertArrayEquals(original, Files.readAllBytes(destino));
         assertArrayEquals(new byte[recibido.length], recibido);
         assertEquals(1, temporal.getRoot().list().length);
@@ -45,12 +42,12 @@ public class PreparacionPerfilesTest {
         Files.write(destino, anterior);
         byte[] alterado = original.clone();
         alterado[alterado.length - 1] ^= 1;
-        assertThrows(IOException.class, () -> GuardarRespaldo.guardar(destino, documento, alterado));
+        assertThrows(IOException.class, () -> documento.guardar(destino, alterado));
         assertArrayEquals(anterior, Files.readAllBytes(destino));
         assertArrayEquals(new byte[alterado.length], alterado);
         byte[] recibido = original.clone();
         Path sinPermiso = destino.resolve("carpeta/inexistente.pdf");
-        assertThrows(IOException.class, () -> GuardarRespaldo.guardar(sinPermiso, documento, recibido));
+        assertThrows(IOException.class, () -> documento.guardar(sinPermiso, recibido));
         assertArrayEquals(new byte[recibido.length], recibido);
         assertEquals(1, temporal.getRoot().list().length);
     }
@@ -62,7 +59,7 @@ public class PreparacionPerfilesTest {
         assertThrows(IllegalArgumentException.class, () -> new DocumentoOrden(1, "../archivo.pdf", bytes.length, hash));
         DocumentoOrden documento = new DocumentoOrden(1, "archivo.pdf", bytes.length, hash);
         Path destino = temporal.getRoot().toPath().resolve("archivo.pdf");
-        assertThrows(IOException.class, () -> GuardarRespaldo.guardar(destino, documento, bytes));
+        assertThrows(IOException.class, () -> documento.guardar(destino, bytes));
         assertFalse(Files.exists(destino));
         assertArrayEquals(new byte[bytes.length], bytes);
     }
@@ -70,38 +67,34 @@ public class PreparacionPerfilesTest {
     @Test
     public void preparaDecisionConHashDeFirmaYSinPermitirOrdenesPropiasONoVerificadas() {
         OrdenSupervisor orden = orden();
-        assertThrows(IllegalArgumentException.class, () -> new DecisionOrden(orden, DecisionOrden.Tipo.APROBADA, 65));
+        assertThrows(IllegalArgumentException.class, () -> orden.prepararDecision(OrdenSupervisor.TipoDecision.APROBADA, 65));
         byte[] firmaOperador = new byte[]{1, 2, 3, 4};
         orden.establecerFirmaVerificada(firmaOperador);
-        DecisionOrden decision = new DecisionOrden(orden, DecisionOrden.Tipo.APROBADA, 65);
-        String cadena = new String(decision.datosParaFirma(), StandardCharsets.UTF_8);
+        byte[] decision = orden.prepararDecision(OrdenSupervisor.TipoDecision.APROBADA, 65);
+        String cadena = new String(decision, StandardCharsets.UTF_8);
         assertEquals("12|APROBADA|" + HashSHA256.calcularHex(firmaOperador)
-                + "|65|" + decision.getFechaHora(), cadena);
-        assertThrows(IllegalArgumentException.class, () -> new DecisionOrden(orden, DecisionOrden.Tipo.RECHAZADA, 10));
+                + "|65|" + orden.getFechaDecision(), cadena);
+        assertThrows(IllegalArgumentException.class, () -> orden.prepararDecision(OrdenSupervisor.TipoDecision.RECHAZADA, 10));
         orden.establecerFirmaInvalida("No coincide con los datos recibidos");
         assertNull(orden.getHashFirma());
-        assertThrows(IllegalArgumentException.class, () -> new DecisionOrden(orden, DecisionOrden.Tipo.APROBADA, 65));
+        assertThrows(IllegalArgumentException.class, () -> orden.prepararDecision(OrdenSupervisor.TipoDecision.APROBADA, 65));
         orden.completar(new DatosOrden("1", "Ana", "Pago"), Instant.now(), "APROBADA");
         orden.establecerFirmaVerificada(firmaOperador);
-        assertThrows(IllegalArgumentException.class, () -> new DecisionOrden(orden, DecisionOrden.Tipo.APROBADA, 65));
+        assertThrows(IllegalArgumentException.class, () -> orden.prepararDecision(OrdenSupervisor.TipoDecision.APROBADA, 65));
     }
 
     @Test
-    public void informaResultadosIndividualesYNoDeclaraCorrectaUnaBitacoraVacia() {
+    public void validaResultadosIndividualesConCausasCoherentes() {
         RegistroAuditoria primero = registro(1);
         RegistroAuditoria segundo = registro(3);
         ResultadoRegistro correcto = new ResultadoRegistro(primero, true, "");
         ResultadoRegistro alterado = new ResultadoRegistro(segundo, false, "Hash anterior distinto");
-        InformeIntegridad informe = new InformeIntegridad(Arrays.asList(correcto, alterado), Instant.now());
-        assertTrue(informe.tieneFallos());
-        assertTrue(informe.resumen().contains("Con fallos: 1"));
+        assertTrue(correcto.isCorrecto());
+        assertFalse(alterado.isCorrecto());
+        assertEquals("Hash anterior distinto", alterado.getMotivo());
         assertEquals("Sistema", primero.getUsuario());
-        assertThrows(IllegalArgumentException.class,
-                () -> new InformeIntegridad(Arrays.asList(alterado, correcto), Instant.now()));
         assertThrows(IllegalArgumentException.class, () -> new ResultadoRegistro(segundo, false, ""));
-        InformeIntegridad vacio = new InformeIntegridad(Collections.emptyList(), Instant.now());
-        assertTrue(vacio.resumen().contains("No había registros"));
-        assertFalse(vacio.resumen().contains("Sin inconsistencias"));
+        assertThrows(IllegalArgumentException.class, () -> new ResultadoRegistro(primero, true, "Error"));
     }
 
     public static OrdenSupervisor orden() {

@@ -1,6 +1,7 @@
 package mx.uv.securevault.cliente.acceso;
 
 import com.google.gson.JsonObject;
+import mx.uv.securevault.cliente.util.DatosRespuesta;
 import java.util.Arrays;
 import mx.uv.securevault.cliente.util.OperacionException;
 import mx.uv.securevault.common.red.PeticionConSecretos;
@@ -18,15 +19,15 @@ public final class SesionCliente implements AutoCloseable {
     private boolean cerrada;
 
     public SesionCliente(JsonObject datos) throws OperacionException {
-        idUsuario = DatosAcceso.entero(datos, "idUsuario");
-        usuario = DatosAcceso.texto(datos, "usuario");
-        vence = DatosAcceso.vencimiento(datos);
+        idUsuario = DatosRespuesta.entero(datos, "idUsuario");
+        usuario = DatosRespuesta.texto(datos, "usuario");
+        vence = DatosRespuesta.vencimiento(datos);
         try {
-            rol = RolCliente.valueOf(DatosAcceso.texto(datos, "rol"));
+            rol = RolCliente.valueOf(DatosRespuesta.texto(datos, "rol"));
         } catch (IllegalArgumentException ex) {
-            throw DatosAcceso.invalida();
+            throw DatosRespuesta.invalida();
         }
-        token = DatosAcceso.texto(datos, "token").toCharArray();
+        token = DatosRespuesta.texto(datos, "token").toCharArray();
         datos.remove("token");
     }
 

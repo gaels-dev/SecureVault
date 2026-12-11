@@ -1,8 +1,7 @@
 package mx.uv.securevault.cliente.ordenes;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import java.io.IOException;
+import mx.uv.securevault.cliente.util.DatosRespuesta;
 import mx.uv.securevault.cliente.acceso.RolCliente;
 import mx.uv.securevault.cliente.acceso.SesionCliente;
 import mx.uv.securevault.cliente.configuracion.ConfiguracionCliente;
@@ -38,7 +37,7 @@ public final class ServicioOrdenesCliente {
                 conexion = ConfiguracionCliente.actual().crearConexion();
             }
             RespuestaRed respuesta = conexion.enviar(peticion);
-            int idOrden = leerResultado(respuesta);
+            int idOrden = DatosRespuesta.entero(DatosRespuesta.comprobar(respuesta), "idOrden");
             return idOrden;
         } catch (IllegalStateException ex) {
             if (sesion.expirada()) {
@@ -59,40 +58,4 @@ public final class ServicioOrdenesCliente {
         }
     }
 
-    private int leerResultado(RespuestaRed respuesta) throws OperacionException {
-        if (respuesta == null) {
-            throw respuestaInvalida();
-        }
-        if (!respuesta.isOk()) {
-            RespuestaRed.ErrorRed error = respuesta.getError();
-            if (error == null || error.getCodigo() == null || error.getMensaje() == null
-                    || error.getMensaje().trim().isEmpty()) {
-                throw respuestaInvalida();
-            }
-            throw new OperacionException(error.getCodigo(), error.getMensaje());
-        }
-        JsonObject datos = respuesta.getDatos();
-        JsonElement campo = null;
-        if (datos != null) {
-            campo = datos.get("idOrden");
-        }
-        if (campo == null || !campo.isJsonPrimitive() || !campo.getAsJsonPrimitive().isNumber()) {
-            throw respuestaInvalida();
-        }
-        try {
-            int idOrden = campo.getAsBigDecimal().intValueExact();
-            if (idOrden < 1) {
-                throw respuestaInvalida();
-            }
-            return idOrden;
-        } catch (ArithmeticException | NumberFormatException ex) {
-            throw respuestaInvalida();
-        }
-    }
-
-    private OperacionException respuestaInvalida() {
-        OperacionException error = new OperacionException("RESPUESTA_INVALIDA",
-                "No se recibió una confirmación válida del registro.");
-        return error;
-    }
 }

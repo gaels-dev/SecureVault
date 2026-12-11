@@ -42,10 +42,4 @@ public final class DialogosCliente {
         }
     }
 
-    public static void mostrarConexion(Stage ventana) throws IOException {
-        Parent contenido = FXMLLoader.load(DialogosCliente.class.getResource("/vistas/FXMLConexion.fxml"));
-        ventana.setTitle("SecureVault");
-        ventana.setScene(new Scene(contenido, 360, 140));
-        ventana.show();
-    }
 }

@@ -20,6 +20,8 @@ import mx.uv.securevault.cliente.acceso.ServicioAccesoCliente;
 import mx.uv.securevault.cliente.acceso.SesionCliente;
 import mx.uv.securevault.cliente.seguridad.EntradaSecreta;
 import mx.uv.securevault.cliente.util.OperacionException;
+import mx.uv.securevault.cliente.SecurevaultCliente;
+import mx.uv.securevault.common.red.RespuestaRed;
 
 /**
  *
@@ -42,16 +44,15 @@ public final class FXMLLoginController {
     private final Timeline reloj = new Timeline(new KeyFrame(Duration.seconds(1), this::actualizarVigencia));
     private ServicioAccesoCliente servicio;
     private Consumer<SesionCliente> abrirPerfil;
-    private Runnable probarConexion;
     private IntentoMfa intento;
     private boolean ocupado;
     private Task<IntentoMfa> tareaInicio;
     private Task<SesionCliente> tareaVerificacion;
+    private Task<RespuestaRed> tareaConexion;
 
-    public void configurar(ServicioAccesoCliente servicio, Consumer<SesionCliente> abrirPerfil, Runnable probarConexion) {
+    public void configurar(ServicioAccesoCliente servicio, Consumer<SesionCliente> abrirPerfil) {
         this.servicio = servicio;
         this.abrirPerfil = abrirPerfil;
-        this.probarConexion = probarConexion;
     }
 
     @FXML
@@ -171,9 +172,15 @@ public final class FXMLLoginController {
     private void operacionFallida(WorkerStateEvent evento) {
         Task<?> tarea = (Task<?>) evento.getSource();
         Throwable fallo = tarea.getException();
+        boolean conexionFallida = tarea == tareaConexion;
+        tareaConexion = null;
         tareaInicio = null;
         tareaVerificacion = null;
         cambiarOcupado(false);
+        if (conexionFallida) {
+            mostrarError("No se pudo completar la conexión con el Proxy.");
+            return;
+        }
         if (fallo instanceof OperacionException) {
             OperacionException error = (OperacionException) fallo;
             if ("CODIGO_INVALIDO".equals(error.getCodigo()) && intento != null) {
@@ -223,8 +230,21 @@ public final class FXMLLoginController {
     @FXML
     private void probarConexion() {
         if (!ocupado && intento == null) {
-            probarConexion.run();
+            tareaConexion = new Task<RespuestaRed>() {
+                @Override
+                protected RespuestaRed call() throws java.io.IOException {
+                    return servicio.probarConexion();
+                }
+            };
+            tareaConexion.setOnSucceeded(this::conexionCompletada);
+            ejecutar(tareaConexion, "Probando conexión…");
         }
+    }
+
+    private void conexionCompletada(WorkerStateEvent evento) {
+        mostrarError(SecurevaultCliente.mensajeDe(tareaConexion.getValue()));
+        tareaConexion = null;
+        cambiarOcupado(false);
     }
 
     public void mostrarError(String mensaje) {

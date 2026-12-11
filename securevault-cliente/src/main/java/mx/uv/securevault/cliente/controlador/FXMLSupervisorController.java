@@ -3,9 +3,11 @@ package mx.uv.securevault.cliente.controlador;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
+import java.util.function.Consumer;
 import javafx.beans.value.ObservableValue;
 import javafx.concurrent.Task;
 import javafx.concurrent.WorkerStateEvent;
+import javafx.event.EventHandler;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -16,12 +18,11 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import mx.uv.securevault.cliente.acceso.RolCliente;
 import mx.uv.securevault.cliente.acceso.SesionCliente;
-import mx.uv.securevault.cliente.ordenes.DecisionOrden;
 import mx.uv.securevault.cliente.ordenes.DocumentoOrden;
-import mx.uv.securevault.cliente.ordenes.GuardarRespaldo;
 import mx.uv.securevault.cliente.ordenes.OrdenSupervisor;
+import mx.uv.securevault.cliente.ordenes.ServicioSupervisorCliente;
+import mx.uv.securevault.cliente.util.OperacionException;
 import mx.uv.securevault.cliente.util.ColumnasVista;
-import mx.uv.securevault.common.seguridad.Memoria;
 
 /**
  *
@@ -34,6 +35,8 @@ public final class FXMLSupervisorController {
     @FXML private TableColumn<OrdenSupervisor, String> columnaBeneficiario;
     @FXML private TableColumn<OrdenSupervisor, String> columnaMonto;
     @FXML private TableColumn<OrdenSupervisor, String> columnaFecha;
+    @FXML private TableColumn<OrdenSupervisor, String> columnaEstado;
+    @FXML private Button actualizar;
     @FXML private TableView<DocumentoOrden> documentos;
     @FXML private TableColumn<DocumentoOrden, String> columnaDocumento;
     @FXML private TableColumn<DocumentoOrden, String> columnaTamanio;
@@ -52,13 +55,25 @@ public final class FXMLSupervisorController {
     @FXML private FXMLSesionController sesionController;
     private SesionCliente sesion;
     private boolean activo = true;
-    private Task<Void> guardado;
+    private Task<?> operacion;
+    private boolean eligiendoDestino;
+    private OrdenSupervisor ordenDetalle;
+    private ServicioSupervisorCliente servicio = new ServicioSupervisorCliente();
+    private Consumer<String> sesionInvalida = this::mostrarAviso;
 
     public void configurarSesion(SesionCliente sesion, Runnable cerrar) {
+        configurarSesion(sesion, cerrar, this::mostrarAviso);
+    }
+
+    public void configurarSesion(SesionCliente sesion, Runnable cerrar, Consumer<String> invalidar) {
         this.sesion = sesion;
+        this.sesionInvalida = invalidar;
         sesionController.configurar(sesion, cerrar);
-        tabla.setPlaceholder(new Label("Consulta pendiente de integrar con Core."));
-        estado.setText("La consulta, descarga y resolución requieren las operaciones de Core.");
+        actualizarOrdenes();
+    }
+
+    void configurarServicio(ServicioSupervisorCliente servicio) {
+        this.servicio = servicio;
     }
 
     @FXML
@@ -68,45 +83,181 @@ public final class FXMLSupervisorController {
         ColumnasVista.texto(columnaBeneficiario, OrdenSupervisor::getBeneficiario);
         ColumnasVista.texto(columnaMonto, OrdenSupervisor::getMonto);
         ColumnasVista.texto(columnaFecha, OrdenSupervisor::getFechaTexto);
+        ColumnasVista.texto(columnaEstado, OrdenSupervisor::getEstado);
         ColumnasVista.texto(columnaDocumento, DocumentoOrden::getNombre);
         ColumnasVista.texto(columnaTamanio, DocumentoOrden::getTamanioTexto);
         confirmacion.managedProperty().bind(confirmacion.visibleProperty());
         tabla.getSelectionModel().selectedItemProperty().addListener(this::mostrarDetalle);
+        documentos.getSelectionModel().selectedItemProperty().addListener(this::seleccionarDocumento);
     }
 
     void mostrarOrdenes(List<OrdenSupervisor> ordenes) {
         cancelarConfirmacion();
         tabla.getSelectionModel().clearSelection();
+        ordenDetalle = null;
+        firmaSolicitante.setText("Firma del solicitante: sin comprobación recibida.");
         detalle.clear();
         documentos.getItems().clear();
         tabla.getItems().setAll(ordenes);
-        tabla.setPlaceholder(new Label("No hay órdenes pendientes."));
+        tabla.setPlaceholder(new Label("No hay órdenes registradas."));
         estado.setText("Órdenes recibidas: " + ordenes.size() + ".");
     }
 
     private void mostrarDetalle(ObservableValue<? extends OrdenSupervisor> campo,
             OrdenSupervisor anterior, OrdenSupervisor actual) {
         cancelarConfirmacion();
+        ordenDetalle = null;
         detalle.clear();
         documentos.getItems().clear();
         firmaSolicitante.setText("Firma del solicitante: sin comprobación recibida.");
         aprobar.setDisable(true);
         rechazar.setDisable(true);
         descargar.setDisable(true);
-        if (actual != null) {
-            detalle.setText(actual.detalle());
-            documentos.getItems().setAll(actual.getDocumentos());
-            firmaSolicitante.setText("Firma del solicitante: " + actual.getEstadoFirma());
-            if (sesion != null && sesion.getIdUsuario() == actual.getSolicitanteId()) {
-                estado.setText("No puedes aprobar ni rechazar una orden propia.");
-            } else {
-                estado.setText("Detalle recibido. La resolución y descarga siguen pendientes de integrar.");
-            }
+        if (actual != null && sesion != null && !estaOcupado()) {
+            Task<OrdenSupervisor> tarea = new Task<OrdenSupervisor>() {
+                @Override
+                protected OrdenSupervisor call() throws IOException, OperacionException {
+                    return servicio.detalle(sesion, actual.getId());
+                }
+            };
+            estado.setText("Consultando detalle y comprobación de firma…");
+            iniciar(tarea, this::detalleRecibido);
         }
     }
 
-    void prepararConfirmacion(DecisionOrden.Tipo decision) {
-        OrdenSupervisor orden = tabla.getSelectionModel().getSelectedItem();
+    @FXML
+    void actualizarOrdenes() {
+        if (!activo || sesion == null || estaOcupado()) {
+            return;
+        }
+        mostrarOrdenes(java.util.Collections.emptyList());
+        Task<List<OrdenSupervisor>> tarea = new Task<List<OrdenSupervisor>>() {
+            @Override
+            protected List<OrdenSupervisor> call() throws IOException, OperacionException {
+                return servicio.listar(sesion);
+            }
+        };
+        estado.setText("Consultando órdenes…");
+        iniciar(tarea, this::mostrarOrdenes);
+    }
+
+    private void detalleRecibido(OrdenSupervisor orden) {
+        OrdenSupervisor seleccionada = tabla.getSelectionModel().getSelectedItem();
+        if (seleccionada == null || seleccionada.getId() != orden.getId()) {
+            return;
+        }
+        ordenDetalle = orden;
+        detalle.setText(orden.detalle());
+        documentos.getItems().setAll(orden.getDocumentos());
+        firmaSolicitante.setText("Firma del solicitante: " + orden.getEstadoFirma());
+        estado.setText("Detalle de la orden consultado.");
+    }
+
+    private void seleccionarDocumento(ObservableValue<? extends DocumentoOrden> campo,
+            DocumentoOrden anterior, DocumentoOrden actual) {
+        descargar.setDisable(actual == null || ordenDetalle == null || estaOcupado());
+    }
+
+    @FXML
+    void descargarSeleccionado() {
+        DocumentoOrden documento = documentos.getSelectionModel().getSelectedItem();
+        if (!activo || sesion == null || documento == null || ordenDetalle == null || estaOcupado()) {
+            return;
+        }
+        File destino = elegirDestino(documento);
+        if (destino == null) {
+            estado.setText("Descarga cancelada. No se guardó el documento.");
+            return;
+        }
+        final SesionCliente actual = sesion;
+        Task<Void> tarea = new Task<Void>() {
+            @Override
+            protected Void call() throws IOException, OperacionException {
+                byte[] contenido = servicio.descargar(actual, documento);
+                documento.guardar(destino.toPath(), contenido);
+                return null;
+            }
+        };
+        estado.setText("Descargando y verificando documento…");
+        iniciar(tarea, this::descargaCompletada);
+    }
+
+    private File elegirDestino(DocumentoOrden documento) {
+        eligiendoDestino = true;
+        try {
+            FileChooser dialogo = new FileChooser();
+            dialogo.setTitle("Guardar documento de respaldo");
+            dialogo.setInitialFileName(documento.getNombre());
+            File destino = dialogo.showSaveDialog(estado.getScene().getWindow());
+            return destino;
+        } finally {
+            eligiendoDestino = false;
+        }
+    }
+
+    private void descargaCompletada(Void resultado) {
+        estado.setText("Documento guardado. Puedes abrirlo con una aplicación de tu computadora.");
+    }
+
+    private <T> void iniciar(Task<T> tarea, Consumer<T> recibir) {
+        operacion = tarea;
+        bloquear(true);
+        tarea.setOnSucceeded(new EventHandler<WorkerStateEvent>() {
+            @Override
+            public void handle(WorkerStateEvent evento) {
+                operacion = null;
+                bloquear(false);
+                if (activo && sesion != null && !sesion.expirada()) {
+                    recibir.accept(tarea.getValue());
+                }
+            }
+        });
+        tarea.setOnFailed(this::operacionFallida);
+        Thread hilo = new Thread(tarea, "securevault-consulta-supervisor");
+        hilo.setDaemon(true);
+        hilo.start();
+    }
+
+    private void operacionFallida(WorkerStateEvent evento) {
+        Throwable error = operacion.getException();
+        operacion = null;
+        bloquear(false);
+        if (!activo) {
+            return;
+        }
+        if (tabla.getItems().isEmpty()) {
+            tabla.setPlaceholder(new Label("No se pudo consultar las órdenes."));
+        }
+        if (error instanceof OperacionException) {
+            OperacionException problema = (OperacionException) error;
+            estado.setText(problema.getMessage());
+            if (problema.esSesionInvalida()) {
+                sesionInvalida.accept(problema.getMessage());
+            }
+        } else {
+            estado.setText("No se pudo completar la operación. Revisa la conexión, el documento y el destino seleccionado.");
+        }
+    }
+
+    private void bloquear(boolean ocupado) {
+        actualizar.setDisable(ocupado || !activo);
+        tabla.setDisable(ocupado);
+        documentos.setDisable(ocupado);
+        descargar.setDisable(ocupado || ordenDetalle == null
+                || documentos.getSelectionModel().getSelectedItem() == null || !activo);
+    }
+
+    public boolean estaOcupado() {
+        boolean ocupado = operacion != null || eligiendoDestino;
+        return ocupado;
+    }
+
+    public void mostrarAviso(String mensaje) {
+        estado.setText(mensaje);
+    }
+
+    void prepararConfirmacion(OrdenSupervisor.TipoDecision decision) {
+        OrdenSupervisor orden = ordenDetalle;
         if (sesion == null || sesion.expirada() || orden == null || orden.getHashFirma() == null
                 || sesion.getRol() != RolCliente.SUPERVISOR
                 || sesion.getIdUsuario() == orden.getSolicitanteId()
@@ -129,61 +280,9 @@ public final class FXMLSupervisorController {
         resumenConfirmacion.setText("");
     }
 
-    void guardarDescarga(DocumentoOrden documento, byte[] contenido) {
-        boolean transferido = false;
-        try {
-            if (!activo || sesion == null || sesion.expirada() || guardado != null) {
-                return;
-            }
-            FileChooser dialogo = new FileChooser();
-            dialogo.setTitle("Guardar documento de respaldo");
-            dialogo.setInitialFileName(documento.getNombre());
-            File destino = dialogo.showSaveDialog(estado.getScene().getWindow());
-            if (destino == null) {
-                estado.setText("Descarga cancelada. No se guardó el documento.");
-                return;
-            }
-            iniciarGuardado(destino, documento, contenido);
-            transferido = true;
-        } finally {
-            if (!transferido) {
-                Memoria.limpiar(contenido);
-            }
-        }
-    }
-
-    private void iniciarGuardado(File destino, DocumentoOrden documento, byte[] contenido) {
-        guardado = new Task<Void>() {
-            @Override
-            protected Void call() throws IOException {
-                GuardarRespaldo.guardar(destino.toPath(), documento, contenido);
-                return null;
-            }
-        };
-        guardado.setOnSucceeded(this::guardadoCompletado);
-        guardado.setOnFailed(this::guardadoFallido);
-        estado.setText("Guardando respaldo…");
-        Thread hilo = new Thread(guardado, "securevault-descarga");
-        hilo.setDaemon(true);
-        hilo.start();
-    }
-
-    private void guardadoCompletado(WorkerStateEvent evento) {
-        guardado = null;
-        if (activo) {
-            estado.setText("Documento guardado. Puedes abrirlo con una aplicación de tu computadora.");
-        }
-    }
-
-    private void guardadoFallido(WorkerStateEvent evento) {
-        guardado = null;
-        if (activo) {
-            estado.setText("No se pudo guardar el documento. Revisa su integridad y el destino seleccionado.");
-        }
-    }
-
     public void limpiar() {
         activo = false;
+        ordenDetalle = null;
         cancelarConfirmacion();
         tabla.getItems().clear();
         documentos.getItems().clear();

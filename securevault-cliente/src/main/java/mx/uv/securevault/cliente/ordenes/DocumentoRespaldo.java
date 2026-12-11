@@ -4,8 +4,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Locale;
 import mx.uv.securevault.common.seguridad.HashSHA256;
@@ -15,62 +13,48 @@ import mx.uv.securevault.common.seguridad.Memoria;
  *
  * @author gaels
  */
-public final class DocumentoRespaldo {
+public final class DocumentoRespaldo implements AutoCloseable {
     static final int MAXIMO_BYTES = 1_048_576;
     private final String nombre;
     private final long tamanio;
     private final String hash;
-    private final Path ruta;
+    private byte[] contenido;
 
-    private DocumentoRespaldo(Path ruta, long tamanio, byte[] huella) {
-        this.ruta = ruta;
-        this.nombre = ruta.getFileName().toString();
-        this.tamanio = tamanio;
-        StringBuilder hexadecimal = new StringBuilder();
-        for (byte valor : huella) {
-            hexadecimal.append(Character.forDigit((valor & 255) >>> 4, 16));
-            hexadecimal.append(Character.forDigit(valor & 15, 16));
-        }
-        this.hash = hexadecimal.toString();
+    private DocumentoRespaldo(Path ruta, byte[] contenido) {
+        nombre = ruta.getFileName().toString();
+        tamanio = contenido.length;
+        hash = HashSHA256.calcularHex(contenido);
+        this.contenido = contenido;
     }
 
     static DocumentoRespaldo leer(Path ruta) throws IOException {
         if (!Files.isRegularFile(ruta) || !Files.isReadable(ruta)) {
             throw new IOException("No se puede leer el respaldo seleccionado.");
         }
-        if (Files.size(ruta) < 1 || Files.size(ruta) > MAXIMO_BYTES) {
+        long tamanio = Files.size(ruta);
+        if (tamanio < 1 || tamanio > MAXIMO_BYTES) {
             throw new IOException("Cada respaldo debe tener contenido y medir como máximo 1 MiB.");
         }
-        byte[] bloque = new byte[8192];
+        byte[] contenido = new byte[(int) tamanio];
         try (InputStream entrada = Files.newInputStream(ruta)) {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] cabecera = new byte[8];
-            long total = leerContenido(entrada, bloque, cabecera, digest);
-            validarFormato(ruta.getFileName().toString(), cabecera, total);
-            DocumentoRespaldo documento = new DocumentoRespaldo(ruta, total, digest.digest());
+            int posicion = 0;
+            while (posicion < contenido.length) {
+                int leidos = entrada.read(contenido, posicion, contenido.length - posicion);
+                if (leidos < 0) {
+                    throw new IOException("El respaldo cambió mientras se leía. Selecciónalo nuevamente.");
+                }
+                posicion += leidos;
+            }
+            if (entrada.read() != -1) {
+                throw new IOException("El respaldo cambió de tamaño mientras se leía.");
+            }
+            validarFormato(ruta.getFileName().toString(), Arrays.copyOf(contenido, 8), contenido.length);
+            DocumentoRespaldo documento = new DocumentoRespaldo(ruta, contenido);
             return documento;
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IOException("No se pudo calcular la huella del documento.", ex);
-        } finally {
-            Arrays.fill(bloque, (byte) 0);
+        } catch (IOException | RuntimeException ex) {
+            Memoria.limpiar(contenido);
+            throw ex;
         }
-    }
-
-    private static long leerContenido(InputStream entrada, byte[] bloque,
-            byte[] cabecera, MessageDigest digest) throws IOException {
-        long total = 0;
-        int leidos;
-        while ((leidos = entrada.read(bloque)) != -1) {
-            if (total + leidos > MAXIMO_BYTES) {
-                throw new IOException("Un respaldo supera el máximo de 1 MiB.");
-            }
-            for (int i = 0; i < leidos && total + i < cabecera.length; i++) {
-                cabecera[(int) total + i] = bloque[i];
-            }
-            digest.update(bloque, 0, leidos);
-            total += leidos;
-        }
-        return total;
     }
 
     static void validarFormato(String nombre, byte[] cabecera, long total) throws IOException {
@@ -101,25 +85,19 @@ public final class DocumentoRespaldo {
         return hash;
     }
 
-    byte[] copiarContenido() throws IOException {
-        byte[] contenido = new byte[(int) tamanio];
-        try (InputStream entrada = Files.newInputStream(ruta)) {
-            int posicion = 0;
-            while (posicion < contenido.length) {
-                int leidos = entrada.read(contenido, posicion, contenido.length - posicion);
-                if (leidos < 0) {
-                    throw new IOException("Un respaldo cambió desde la revisión. Revisa nuevamente la orden.");
-                }
-                posicion += leidos;
-            }
-            if (entrada.read() != -1 || !hash.equals(HashSHA256.calcularHex(contenido))) {
-                throw new IOException("Un respaldo cambió desde la revisión. Revisa nuevamente la orden.");
-            }
-            return contenido;
-        } catch (IOException | RuntimeException ex) {
-            Memoria.limpiar(contenido);
-            throw ex;
+    byte[] consumirContenido() {
+        if (contenido == null) {
+            throw new IllegalStateException("El contenido del respaldo ya fue transferido o limpiado.");
         }
+        byte[] bytes = contenido;
+        contenido = null;
+        return bytes;
+    }
+
+    @Override
+    public void close() {
+        Memoria.limpiar(contenido);
+        contenido = null;
     }
 
     @Override

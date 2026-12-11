@@ -78,6 +78,10 @@ public final class ProxyAccesoPrueba implements AutoCloseable {
 
     private RespuestaRed responder(MensajeRed solicitud) {
         switch (solicitud.getAccion()) {
+            case PING:
+                JsonObject datos = new JsonObject();
+                datos.addProperty("mensaje", "Servidor disponible");
+                return RespuestaRed.exito(solicitud, datos);
             case LOGIN:
                 return login(solicitud);
             case VERIFICAR_MFA:

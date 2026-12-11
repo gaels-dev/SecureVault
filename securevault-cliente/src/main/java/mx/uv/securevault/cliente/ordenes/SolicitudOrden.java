@@ -34,7 +34,7 @@ public final class SolicitudOrden implements AutoCloseable {
         if (operadorId <= 0 || datos == null) {
             throw new IllegalArgumentException("Se necesita una sesión de Operador válida.");
         }
-        if (documentos == null || documentos.isEmpty() || documentos.size() > 5) {
+        if (documentos == null || documentos.isEmpty() || documentos.size() > 5 || documentos.contains(null)) {
             throw new IllegalArgumentException("Selecciona entre uno y cinco documentos.");
         }
         this.operadorId = operadorId;
@@ -42,15 +42,25 @@ public final class SolicitudOrden implements AutoCloseable {
         this.fechaHora = FORMATO.format(Instant.now());
         this.datos = datos;
         this.documentos = new ArrayList<>(documentos);
+        try {
+            for (DocumentoRespaldo documento : documentos) {
+                contenidos.add(documento.consumirContenido());
+            }
+        } catch (RuntimeException ex) {
+            close();
+            throw ex;
+        } finally {
+            for (DocumentoRespaldo documento : documentos) {
+                documento.close();
+            }
+        }
     }
 
-    public synchronized void prepararFirma() throws IOException {
+    public synchronized void prepararFirma() {
         comprobarAbierta();
         if (firma != null) {
             throw new IllegalStateException("La solicitud ya está firmada; conserva su contenido para el envío.");
         }
-        descartarFirma();
-        contenidos.addAll(copiarDocumentos());
         fechaHora = FORMATO.format(Instant.now());
     }
 
@@ -60,21 +70,6 @@ public final class SolicitudOrden implements AutoCloseable {
             throw new IllegalArgumentException("Prepara los documentos antes de firmar la solicitud.");
         }
         this.firma = firma.clone();
-    }
-
-    private List<byte[]> copiarDocumentos() throws IOException {
-        List<byte[]> contenidos = new ArrayList<>();
-        try {
-            for (DocumentoRespaldo documento : documentos) {
-                contenidos.add(documento.copiarContenido());
-            }
-            return contenidos;
-        } catch (IOException | RuntimeException ex) {
-            for (byte[] contenido : contenidos) {
-                Memoria.limpiar(contenido);
-            }
-            throw ex;
-        }
     }
 
     synchronized JsonObject datosRegistro() {
@@ -106,15 +101,22 @@ public final class SolicitudOrden implements AutoCloseable {
         }
         List<DocumentoRespaldo> documentos = new ArrayList<>();
         List<java.nio.file.Path> rutas = new ArrayList<>();
-        for (File archivo : archivos) {
-            java.nio.file.Path ruta = archivo.toPath().toRealPath();
-            for (java.nio.file.Path anterior : rutas) {
-                if (java.nio.file.Files.isSameFile(anterior, ruta)) {
-                    throw new IllegalArgumentException("No agregues el mismo respaldo más de una vez.");
+        try {
+            for (File archivo : archivos) {
+                java.nio.file.Path ruta = archivo.toPath().toRealPath();
+                for (java.nio.file.Path anterior : rutas) {
+                    if (java.nio.file.Files.isSameFile(anterior, ruta)) {
+                        throw new IllegalArgumentException("No agregues el mismo respaldo más de una vez.");
+                    }
                 }
+                rutas.add(ruta);
+                documentos.add(DocumentoRespaldo.leer(ruta));
             }
-            rutas.add(ruta);
-            documentos.add(DocumentoRespaldo.leer(ruta));
+        } catch (IOException | RuntimeException ex) {
+            for (DocumentoRespaldo documento : documentos) {
+                documento.close();
+            }
+            throw ex;
         }
         return documentos;
     }
@@ -160,10 +162,6 @@ public final class SolicitudOrden implements AutoCloseable {
     }
 
     public synchronized void descartarFirma() {
-        for (byte[] contenido : contenidos) {
-            Memoria.limpiar(contenido);
-        }
-        contenidos.clear();
         Memoria.limpiar(firma);
         firma = null;
     }
@@ -176,6 +174,10 @@ public final class SolicitudOrden implements AutoCloseable {
 
     @Override
     public synchronized void close() {
+        for (byte[] contenido : contenidos) {
+            Memoria.limpiar(contenido);
+        }
+        contenidos.clear();
         descartarFirma();
         cerrada = true;
     }

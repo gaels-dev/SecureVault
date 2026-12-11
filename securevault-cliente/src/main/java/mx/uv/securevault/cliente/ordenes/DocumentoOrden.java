@@ -1,5 +1,15 @@
 package mx.uv.securevault.cliente.ordenes;
 
+import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+import mx.uv.securevault.common.seguridad.HashSHA256;
+import mx.uv.securevault.common.seguridad.Memoria;
+
+
 /**
  *
  * @author gaels
@@ -44,5 +54,36 @@ public final class DocumentoOrden {
 
     public String getHash() {
         return hash;
+    }
+
+    public void guardar(Path destino, byte[] contenido) throws IOException {
+        Path temporal = null;
+        try {
+            comprobar(contenido);
+            Path absoluta = destino.toAbsolutePath();
+            temporal = Files.createTempFile(absoluta.getParent(), ".securevault-", ".tmp");
+            Files.write(temporal, contenido);
+            try {
+                Files.move(temporal, absoluta, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(temporal, absoluta, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Memoria.limpiar(contenido);
+            if (temporal != null) {
+                Files.deleteIfExists(temporal);
+            }
+        }
+    }
+
+    public void comprobar(byte[] contenido) throws IOException {
+        if (contenido == null || contenido.length != tamanio
+                || contenido.length > DocumentoRespaldo.MAXIMO_BYTES) {
+            throw new IOException("El documento recibido está incompleto o excede el tamaño permitido.");
+        }
+        DocumentoRespaldo.validarFormato(nombre, Arrays.copyOf(contenido, 8), contenido.length);
+        if (!hash.equals(HashSHA256.calcularHex(contenido))) {
+            throw new IOException("El documento recibido no supera la comprobación de integridad.");
+        }
     }
 }

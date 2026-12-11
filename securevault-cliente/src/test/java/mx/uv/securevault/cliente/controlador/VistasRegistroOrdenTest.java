@@ -188,17 +188,14 @@ public class VistasRegistroOrdenTest {
     }
 
     @Test
-    public void documentoAlteradoAntesDeFirmarNoAbreFirmaNiEnvia() throws Exception {
-        Files.write(respaldo.toPath(), "%PDF-alterado".getBytes(StandardCharsets.UTF_8));
+    public void firmaYEnviaLaCopiaRevisadaAunqueElArchivoSeElimine() throws Exception {
+        byte[] revisado = Files.readAllBytes(respaldo.toPath());
+        Files.delete(respaldo.toPath());
         enviar();
-        ejecutarFx(new Runnable() {
-            @Override public void run() {
-                assertTrue(estado().contains("cambió desde la revisión"));
-                assertEquals("125.50", ((TextField) escena.lookup("#monto")).getText());
-            }
-        });
-        assertEquals(0, firmas.get());
-        assertTrue(proxy.getIds().isEmpty());
+        assertEquals(1, firmas.get());
+        assertEquals(1, proxy.getRegistros());
+        String documento = proxy.getUltima().getDatos().getAsJsonArray("documentos").get(0).getAsString();
+        assertArrayEquals(revisado, java.util.Base64.getDecoder().decode(documento));
     }
 
     @Test

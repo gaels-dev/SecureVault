@@ -24,13 +24,11 @@ import javafx.scene.input.KeyEvent;
 import mx.uv.securevault.cliente.acceso.ProxyAccesoPrueba;
 import mx.uv.securevault.cliente.acceso.RolCliente;
 import mx.uv.securevault.cliente.acceso.SesionCliente;
-import mx.uv.securevault.cliente.auditoria.InformeIntegridad;
 import mx.uv.securevault.cliente.auditoria.RegistroAuditoria;
 import mx.uv.securevault.cliente.auditoria.ResultadoRegistro;
-import mx.uv.securevault.cliente.ordenes.DecisionOrden;
-import mx.uv.securevault.cliente.ordenes.DocumentoOrden;
 import mx.uv.securevault.cliente.ordenes.OrdenSupervisor;
 import mx.uv.securevault.cliente.ordenes.PreparacionPerfilesTest;
+import mx.uv.securevault.cliente.ordenes.ProxySupervisorPrueba;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -43,6 +41,7 @@ import static org.junit.Assert.*;
  */
 public class VistasAccesoTest {
     private static ProxyAccesoPrueba proxy;
+    private static ProxySupervisorPrueba proxySupervisor;
     private final AtomicReference<SesionCliente> recibida = new AtomicReference<>();
     private Scene escena;
     private FXMLLoginController control;
@@ -53,11 +52,13 @@ public class VistasAccesoTest {
         new JFXPanel();
         Platform.setImplicitExit(false);
         proxy = new ProxyAccesoPrueba();
+        proxySupervisor = new ProxySupervisorPrueba();
     }
 
     @AfterClass
     public static void terminar() throws Exception {
         proxy.close();
+        proxySupervisor.close();
     }
 
     private void crearLogin() {
@@ -69,11 +70,6 @@ public class VistasAccesoTest {
                 @Override
                 public void accept(SesionCliente sesion) {
                     recibida.set(sesion);
-                }
-            }, new Runnable() {
-                @Override
-                public void run() {
-                    fail("No debe abrir la prueba de conexión");
                 }
             });
             escena = new Scene(raiz);
@@ -190,6 +186,7 @@ public class VistasAccesoTest {
         if (controlador instanceof FXMLOperadorController) {
             ((FXMLOperadorController) controlador).configurarSesion(sesion, cerrar);
         } else if (controlador instanceof FXMLSupervisorController) {
+            ((FXMLSupervisorController) controlador).configurarServicio(proxySupervisor.servicio());
             ((FXMLSupervisorController) controlador).configurarSesion(sesion, cerrar);
         } else {
             ((FXMLAuditorController) controlador).configurarSesion(sesion, cerrar);
@@ -337,42 +334,105 @@ public class VistasAccesoTest {
     }
 
     @Test
-    public void supervisorMuestraDetalleRespaldosYPermiteCancelarLaPreparacionMfa() throws Exception {
-        ejecutarFx(new Runnable() {
-            @Override
-            public void run() {
-                try (SesionCliente sesion = new SesionCliente(
-                        ProxyAccesoPrueba.datosSesion("persona-prueba", RolCliente.SUPERVISOR))) {
+    public void supervisorConsultaDetalleRespaldosYPermiteCancelarLaPreparacionMfa() throws Exception {
+        AtomicReference<FXMLSupervisorController> referencia = new AtomicReference<>();
+        try (SesionCliente sesion = new SesionCliente(
+                ProxyAccesoPrueba.datosSesion("persona-prueba", RolCliente.SUPERVISOR))) {
+            ejecutarFx(new Runnable() {
+                @Override public void run() {
                     FXMLSupervisorController supervisor = (FXMLSupervisorController) cargarVista("FXMLSupervisor.fxml");
+                    referencia.set(supervisor);
+                    supervisor.configurarServicio(proxySupervisor.servicio());
                     supervisor.configurarSesion(sesion, new Runnable() {
                         @Override public void run() { }
                     });
-                    OrdenSupervisor orden = PreparacionPerfilesTest.orden();
-                    byte[] contenido = "%PDF-1.4".getBytes(StandardCharsets.US_ASCII);
-                    orden.establecerDocumentos(Arrays.asList(new DocumentoOrden(1, "respaldo.pdf",
-                            contenido.length, mx.uv.securevault.common.seguridad.HashSHA256.calcularHex(contenido))));
-                    orden.establecerFirmaVerificada(new byte[]{1, 2, 3});
-                    supervisor.mostrarOrdenes(Arrays.asList(orden));
-                    ((javafx.scene.control.TableView<?>) escena.lookup("#tabla")).getSelectionModel().select(0);
-                    assertTrue(((TextArea) escena.lookup("#detalle")).getText().contains("125.50 MXN"));
-                    assertEquals(1, ((javafx.scene.control.TableView<?>) escena.lookup("#documentos")).getItems().size());
-                    assertTrue(((Label) escena.lookup("#firmaSolicitante")).getText().contains("verificada por Core"));
-                    supervisor.prepararConfirmacion(DecisionOrden.Tipo.APROBADA);
-                    assertTrue(escena.lookup("#confirmacion").isVisible());
-                    assertTrue(((Label) escena.lookup("#vigenciaConfirmacion")).getText().contains("no se ha solicitado"));
-                    ((Button) escena.lookup("#digito-4")).fire();
-                    supervisor.cancelarConfirmacion();
-                    assertFalse(escena.lookup("#confirmacion").isVisible());
-                    assertEquals("", ((Label) escena.lookup("#codigo-mfa")).getText());
-                    assertTrue(escena.lookup("#descargar").isDisabled());
-                    assertTrue(escena.lookup("#firmarDecision").isDisabled());
-                    supervisor.limpiar();
-                    assertTrue(((javafx.scene.control.TableView<?>) escena.lookup("#tabla")).getItems().isEmpty());
-                } catch (Exception ex) {
-                    throw new AssertionError(ex);
+                    assertTrue(escena.lookup("#actualizar").isDisabled());
                 }
+            });
+            esperarSupervisor(referencia.get());
+            ejecutarFx(new Runnable() {
+                @Override public void run() {
+                    assertFalse(escena.lookup("#actualizar").isDisabled());
+                    javafx.scene.control.TableView<?> tabla = (javafx.scene.control.TableView<?>) escena.lookup("#tabla");
+                    assertEquals(1, tabla.getItems().size());
+                    tabla.getSelectionModel().select(0);
+                }
+            });
+            esperarSupervisor(referencia.get());
+            comprobarDetalleSupervisor(referencia.get());
+            esperarSupervisor(referencia.get());
+            ejecutarFx(referencia.get()::limpiar);
+        }
+    }
+
+    private void comprobarDetalleSupervisor(FXMLSupervisorController supervisor) throws Exception {
+        ejecutarFx(new Runnable() {
+            @Override public void run() {
+                assertTrue(((TextArea) escena.lookup("#detalle")).getText().contains("125.50 MXN"));
+                javafx.scene.control.TableView<?> documentos =
+                        (javafx.scene.control.TableView<?>) escena.lookup("#documentos");
+                assertEquals(1, documentos.getItems().size());
+                assertTrue(((Label) escena.lookup("#firmaSolicitante")).getText().contains("verificada por Core"));
+                documentos.getSelectionModel().select(0);
+                assertFalse(escena.lookup("#descargar").isDisabled());
+                supervisor.prepararConfirmacion(OrdenSupervisor.TipoDecision.APROBADA);
+                assertTrue(escena.lookup("#confirmacion").isVisible());
+                ((Button) escena.lookup("#digito-4")).fire();
+                supervisor.cancelarConfirmacion();
+                assertFalse(escena.lookup("#confirmacion").isVisible());
+                assertEquals("", ((Label) escena.lookup("#codigo-mfa")).getText());
+                assertTrue(escena.lookup("#aprobar").isDisabled());
+                supervisor.actualizarOrdenes();
+                assertTrue(((TextArea) escena.lookup("#detalle")).getText().isEmpty());
+                assertTrue(escena.lookup("#descargar").isDisabled());
             }
         });
+    }
+
+    private void esperarSupervisor(FXMLSupervisorController supervisor) throws Exception {
+        for (int intento = 0; intento < 200; intento++) {
+            AtomicBoolean ocupado = new AtomicBoolean();
+            ejecutarFx(new Runnable() {
+                @Override public void run() {
+                    ocupado.set(supervisor.estaOcupado());
+                }
+            });
+            if (!ocupado.get()) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        fail("No terminó la consulta del Supervisor");
+    }
+
+    @Test
+    public void supervisorNotificaSesionRevocadaSinMostrarUnaConsultaExitosa() throws Exception {
+        AtomicReference<FXMLSupervisorController> referencia = new AtomicReference<>();
+        AtomicReference<String> aviso = new AtomicReference<>();
+        try (ProxySupervisorPrueba remoto = new ProxySupervisorPrueba();
+                SesionCliente sesion = new SesionCliente(
+                        ProxyAccesoPrueba.datosSesion("persona-prueba", RolCliente.SUPERVISOR))) {
+            remoto.error = "TOKEN_REVOCADO";
+            ejecutarFx(new Runnable() {
+                @Override public void run() {
+                    FXMLSupervisorController supervisor = (FXMLSupervisorController) cargarVista("FXMLSupervisor.fxml");
+                    referencia.set(supervisor);
+                    supervisor.configurarServicio(remoto.servicio());
+                    supervisor.configurarSesion(sesion, new Runnable() {
+                        @Override public void run() { }
+                    }, aviso::set);
+                }
+            });
+            esperarSupervisor(referencia.get());
+            ejecutarFx(new Runnable() {
+                @Override public void run() {
+                    assertTrue(aviso.get().contains("TOKEN_REVOCADO"));
+                    assertTrue(((javafx.scene.control.TableView<?>) escena.lookup("#tabla")).getItems().isEmpty());
+                    assertTrue(escena.lookup("#descargar").isDisabled());
+                    referencia.get().limpiar();
+                }
+            });
+        }
     }
 
     @Test
@@ -384,9 +444,9 @@ public class VistasAccesoTest {
                 RegistroAuditoria primero = PreparacionPerfilesTest.registro(1);
                 RegistroAuditoria segundo = PreparacionPerfilesTest.registro(2);
                 auditor.mostrarRegistros(Arrays.asList(primero, segundo));
-                auditor.mostrarVerificacion(new InformeIntegridad(Arrays.asList(
+                auditor.mostrarVerificacion(Arrays.asList(
                         new ResultadoRegistro(primero, true, ""),
-                        new ResultadoRegistro(segundo, false, "Hash anterior distinto")), java.time.Instant.now()));
+                        new ResultadoRegistro(segundo, false, "Hash anterior distinto")), java.time.Instant.now());
                 javafx.scene.control.TableView<?> tabla = (javafx.scene.control.TableView<?>) escena.lookup("#tablaBitacora");
                 javafx.scene.control.TableView<?> resultados = (javafx.scene.control.TableView<?>) escena.lookup("#resultados");
                 assertEquals(5, tabla.getColumns().size());
@@ -398,6 +458,14 @@ public class VistasAccesoTest {
                 assertTrue(((Label) escena.lookup("#estadoConsulta")).getText().contains("consulta anterior"));
                 auditor.mostrarFalloVerificacion();
                 assertEquals(2, resultados.getItems().size());
+                assertThrows(IllegalArgumentException.class,
+                        () -> auditor.mostrarVerificacion(Arrays.asList(
+                                new ResultadoRegistro(segundo, true, ""),
+                                new ResultadoRegistro(primero, true, "")), java.time.Instant.now()));
+                auditor.mostrarVerificacion(java.util.Collections.emptyList(), java.time.Instant.now());
+                String vacio = ((Label) escena.lookup("#estadoIntegridad")).getText();
+                assertTrue(vacio.contains("No había registros"));
+                assertFalse(vacio.contains("Sin inconsistencias"));
                 auditor.mostrarRegistros(java.util.Collections.emptyList());
                 assertTrue(resultados.getItems().isEmpty());
                 assertTrue(escena.lookup("#verificar").isDisabled());
@@ -417,6 +485,39 @@ public class VistasAccesoTest {
         } catch (Exception ex) {
             throw new AssertionError(ex);
         }
+    }
+
+    @Test
+    public void pruebaConexionDesdeElLoginSinAbrirOtraVistaNiCrearSesion() throws Exception {
+        ejecutarFx(this::crearLogin);
+        ejecutarFx(new Runnable() {
+            @Override public void run() {
+                ((Button) escena.lookup("#abrir-conexion")).fire();
+                assertTrue(control.estaOcupado());
+                assertTrue(escena.lookup("#abrir-conexion").isDisabled());
+            }
+        });
+        AtomicBoolean lista = new AtomicBoolean();
+        for (int intento = 0; intento < 200 && !lista.get(); intento++) {
+            ejecutarFx(new Runnable() {
+                @Override public void run() {
+                    lista.set(!control.estaOcupado());
+                }
+            });
+            if (!lista.get()) {
+                Thread.sleep(25);
+            }
+        }
+        assertTrue("No terminó la prueba de conexión", lista.get());
+        ejecutarFx(new Runnable() {
+            @Override public void run() {
+                assertEquals("Servidor disponible", ((Label) escena.lookup("#estado-login")).getText());
+                assertTrue(escena.lookup("#credenciales").isVisible());
+                assertFalse(escena.lookup("#formularioMfa").isVisible());
+                assertFalse(escena.lookup("#abrir-conexion").isDisabled());
+            }
+        });
+        assertNull(recibida.get());
     }
 
     private void esperarMfa() throws Exception {

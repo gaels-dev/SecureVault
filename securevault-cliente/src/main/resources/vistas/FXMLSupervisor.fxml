@@ -12,18 +12,19 @@
             <fx:include fx:id="sesion" source="FXMLSesion.fxml"/>
             <Label id="perfil" text="Supervisor" style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
             <HBox spacing="10">
-                <Label text="Órdenes pendientes"/>
-                <Button fx:id="actualizar" text="Actualizar órdenes" disable="true"/>
+                <Label text="Órdenes registradas"/>
+                <Button fx:id="actualizar" text="Actualizar órdenes" onAction="#actualizarOrdenes"/>
             </HBox>
             <TableView fx:id="tabla" prefHeight="180">
                 <columns>
                     <TableColumn fx:id="columnaId" text="ID" prefWidth="65"/>
                     <TableColumn fx:id="columnaSolicitante" text="Solicitante" prefWidth="120"/>
                     <TableColumn fx:id="columnaBeneficiario" text="Beneficiario" prefWidth="150"/>
-                    <TableColumn fx:id="columnaMonto" text="Monto" prefWidth="125"/>
+                    <TableColumn fx:id="columnaMonto" text="Monto (MXN)" prefWidth="125"/>
                     <TableColumn fx:id="columnaFecha" text="Fecha (UTC)" prefWidth="165"/>
+                    <TableColumn fx:id="columnaEstado" text="Estado" prefWidth="110"/>
                 </columns>
-                <placeholder><Label text="Consulta pendiente de integrar con Core."/></placeholder>
+                <placeholder><Label text="Consulta las órdenes registradas."/></placeholder>
             </TableView>
             <Label text="Detalle de la orden"/>
             <TextArea fx:id="detalle" editable="false" prefRowCount="7" wrapText="true"/>
@@ -36,7 +37,7 @@
                 </columns>
                 <placeholder><Label text="Selecciona una orden para consultar sus respaldos."/></placeholder>
             </TableView>
-            <Button fx:id="descargar" text="Descargar seleccionado" disable="true"/>
+            <Button fx:id="descargar" text="Descargar seleccionado" disable="true" onAction="#descargarSeleccionado"/>
             <HBox spacing="10">
                 <Button fx:id="aprobar" text="Aprobar" disable="true"/>
                 <Button fx:id="rechazar" text="Rechazar" disable="true"/>
