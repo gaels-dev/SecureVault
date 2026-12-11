@@ -5,7 +5,7 @@
 
 <ScrollPane fitToWidth="true" minHeight="500" minWidth="600"
             xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
-            fx:controller="mx.uv.securevault.cliente.FXMLSupervisorController">
+            fx:controller="mx.uv.securevault.cliente.controlador.FXMLSupervisorController">
     <content>
         <VBox spacing="10">
             <padding><Insets bottom="24" left="24" right="24" top="24"/></padding>

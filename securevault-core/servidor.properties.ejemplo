@@ -1,4 +1,26 @@
-# Para verificar MySQL al arrancar Core, pasa la ruta a una copia de este archivo.
-# Define SECUREVAULT_BD_CONTRASENA en el entorno de Core.
+# Destino: local/config/servidor.properties
+# NetBeans Arguments: ../local/config/servidor.properties
+# Working Directory: carpeta del modulo securevault-core.
+
+# PROPUESTA: C debe conectar estas tres propiedades con el arranque.
+# Actualmente Core usa localhost, puerto 5051 y 10 hilos fijados en codigo.
+# Si Proxy y Core estan juntos, conservar 127.0.0.1.
+# Si Proxy esta en otra PC, indicar aqui la IP privada LAN de la PC de Core.
+servidor.host=127.0.0.1
+servidor.puerto=5051
+servidor.hilos=10
+
+# Estas propiedades de BD y correo ya se leen en Core.
+# Ajustar a la BD local y a la cuenta remitente configurada por el equipo.
 bd.url=jdbc:mysql://localhost:3306/securevault?sslMode=REQUIRED
 bd.usuario=securevault_app
+correo.remitente=REEMPLAZAR_POR_CORREO_REAL
+
+# Secretos en variables de entorno de Core, no dentro de este archivo:
+# SECUREVAULT_ACCESS_KEY_ID
+# SECUREVAULT_PSK_BASE64
+# SECUREVAULT_BD_CONTRASENA
+# SECUREVAULT_TOKEN_SECRETO_BASE64
+# SECUREVAULT_CORREO_CONTRASENA
+# Access Key ID y PSK deben coincidir con Proxy.
+# El secreto de tokens debe ser diferente de la PSK.

@@ -3,12 +3,18 @@ package mx.uv.securevault.cliente;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
-import javafx.application.Application;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import javafx.application.Application;
+import mx.uv.securevault.cliente.configuracion.ConfiguracionCliente;
+import mx.uv.securevault.cliente.vista.VentanaLogin;
 import mx.uv.securevault.common.red.MensajeRed;
 import mx.uv.securevault.common.red.RespuestaRed;
 
+/**
+ *
+ * @author gaels
+ */
 public final class SecurevaultCliente {
     private SecurevaultCliente() {
     }
@@ -38,12 +44,12 @@ public final class SecurevaultCliente {
         }
     }
 
-    static RespuestaRed enviarPing() throws IOException {
+    public static RespuestaRed enviarPing() throws IOException {
         RespuestaRed respuesta = ConfiguracionCliente.actual().crearConexion().enviar(MensajeRed.ping());
         return respuesta;
     }
 
-    static String mensajeDe(RespuestaRed respuesta) {
+    public static String mensajeDe(RespuestaRed respuesta) {
         final String MENSAJE_DEFECTO = "El servidor devolvió una respuesta incompleta o inválida.";
 
         if (respuesta == null) {

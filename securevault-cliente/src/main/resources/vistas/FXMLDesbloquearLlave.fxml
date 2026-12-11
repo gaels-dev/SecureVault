@@ -6,7 +6,7 @@
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
 <VBox spacing="12" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
-      fx:controller="mx.uv.securevault.cliente.FXMLDesbloquearLlaveController">
+      fx:controller="mx.uv.securevault.cliente.controlador.FXMLDesbloquearLlaveController">
     <padding><Insets top="24" right="24" bottom="24" left="24"/></padding>
     <Label fx:id="etiquetaUsuario"/>
     <Label text="Contraseña de protección de la llave privada"/>
