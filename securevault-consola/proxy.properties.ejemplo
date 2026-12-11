@@ -1,0 +1,27 @@
+# Configuración del Proxy de SecureVault.
+#
+# Copia este archivo a local/config/proxy.properties (en la raíz del repo) y
+# ajústalo. Ejecuta el proxy pasando su ruta como argumento; desde NetBeans
+# (Properties > Run > Arguments) sería:  ../local/config/proxy.properties
+#
+# - Las rutas relativas se resuelven desde la carpeta de ESTE archivo.
+# - Usa / en las rutas (en un .properties la \ es carácter de escape).
+# - Si falta una propiedad, se usa el valor local de siempre.
+# - Los secretos NO van aquí. Se definen como variables de entorno:
+#     SECUREVAULT_PROXY_LLAVE_PASS  contraseña de la llave privada del proxy
+#     SECUREVAULT_ACCESS_KEY_ID     igual que en Core
+#     SECUREVAULT_PSK_BASE64        igual que en Core
+
+# Dónde escucha el proxy:
+#   127.0.0.1                    solo clientes de esta computadora
+#   IP de LAN o de Tailscale     clientes de otras computadoras por esa red
+#   0.0.0.0                      todas las redes de esta computadora
+proxy.escucha.host=127.0.0.1
+proxy.escucha.puerto=5050
+
+# Dónde está Core (127.0.0.1 si corre en esta misma computadora)
+core.host=127.0.0.1
+core.puerto=5051
+
+# Carpeta con proxy-privada.cifrada y proxy-publica.pem
+proxy.llaves.carpeta=../proxy

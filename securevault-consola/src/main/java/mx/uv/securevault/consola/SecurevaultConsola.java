@@ -5,6 +5,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.security.GeneralSecurityException;
 import java.security.PrivateKey;
 import java.util.concurrent.TimeUnit;
@@ -16,54 +17,81 @@ import mx.uv.securevault.common.red.JsonRed;
 import mx.uv.securevault.common.red.MensajeRed;
 import mx.uv.securevault.common.red.RespuestaRed;
 import mx.uv.securevault.common.seguridad.Memoria;
+import mx.uv.securevault.consola.config.ConfiguracionProxy;
 import mx.uv.securevault.consola.seguridad.LlavesProxy;
 
 public final class SecurevaultConsola {
     private static final int MAX_CONEXIONES_POR_SEGUNDO = 10;
     private static final int TIEMPO_ESPERA_CORE_MS = 10_000;
     private static final int MAX_MENSAJE_BYTES = 4096;
+    private final ConfiguracionProxy config;
     private final AutenticacionProxy autenticacion;
     private final PrivateKey llavePrivada;
     private final ControlRepeticiones repeticiones = new ControlRepeticiones(CanalSeguro.VENTANA_MS);
     private long inicioVentana = System.nanoTime();
     private int conexionesEnVentana;
 
-    private SecurevaultConsola(AutenticacionProxy autenticacion, PrivateKey llavePrivada) {
+    private SecurevaultConsola(ConfiguracionProxy config, AutenticacionProxy autenticacion, PrivateKey llavePrivada) {
+        this.config = config;
         this.autenticacion = autenticacion;
         this.llavePrivada = llavePrivada;
     }
 
+    /** Uso: SecurevaultConsola [ruta/proxy.properties]. Sin argumento usa los valores locales de siempre. */
     public static void main(String[] args) {
+        ConfiguracionProxy config;
+        try {
+            if (args.length > 1) {
+                throw new IOException("Uso: SecurevaultConsola [ruta/proxy.properties]");
+            }
+            config = args.length == 1 ? ConfiguracionProxy.cargar(Paths.get(args[0])) : ConfiguracionProxy.porDefecto();
+        } catch (IOException ex) {
+            System.err.println(ex.getMessage());
+            System.exit(1);
+            return;
+        }
+        System.out.println(config.getArchivo() == null
+                ? "Configuración: valores locales por defecto (sin archivo)"
+                : "Configuración: " + config.getArchivo());
+
         try {
             AutenticacionProxy autenticacion = AutenticacionProxy.desdeEntorno();
-            PrivateKey llavePrivada = cargarLlavePrivada();
-            new SecurevaultConsola(autenticacion, llavePrivada).escuchar();
+            PrivateKey llavePrivada = cargarLlavePrivada(config.getCarpetaLlaves());
+            new SecurevaultConsola(config, autenticacion, llavePrivada).escuchar();
         } catch (IllegalArgumentException ex) {
             System.err.println(ex.getMessage());
             System.exit(1);
         } catch (NoSuchFileException ex) {
-            System.err.println("No existen las llaves del proxy. Ejecuta GeneradorLlavesProxy una vez.");
+            System.err.println("No existen las llaves del proxy en " + config.getCarpetaLlaves().toAbsolutePath()
+                    + ". Ejecuta GeneradorLlavesProxy una vez o revisa " + ConfiguracionProxy.CARPETA_LLAVES + ".");
             System.exit(1);
         } catch (GeneralSecurityException ex) {
             System.err.println("No se pudo abrir la llave del proxy: contraseña incorrecta o archivo alterado");
             System.exit(1);
         } catch (IOException ex) {
-            System.err.println("No se pudo abrir o mantener el puerto local del proxy (5050)");
+            System.err.println("No se pudo abrir o mantener el puerto del proxy ("
+                    + config.getEscuchaHost() + ":" + config.getEscuchaPuerto() + "): " + ex.getMessage());
             System.exit(1);
         }
     }
 
+    /** Arranca el proxy con los valores por defecto y llaves ya cargadas (lo usan las pruebas). */
     public static void escuchar(AutenticacionProxy autenticacion, PrivateKey llavePrivada) throws IOException {
-        new SecurevaultConsola(autenticacion, llavePrivada).escuchar();
+        escuchar(ConfiguracionProxy.porDefecto(), autenticacion, llavePrivada);
     }
 
-    private static PrivateKey cargarLlavePrivada() throws IOException, GeneralSecurityException {
-        Path carpeta = LlavesProxy.carpetaPorDefecto();
+    /** Arranca el proxy con una configuración y llaves ya cargadas (lo usan las pruebas). */
+    public static void escuchar(ConfiguracionProxy config, AutenticacionProxy autenticacion, PrivateKey llavePrivada)
+            throws IOException {
+        new SecurevaultConsola(config, autenticacion, llavePrivada).escuchar();
+    }
+
+    private static PrivateKey cargarLlavePrivada(Path carpeta) throws IOException, GeneralSecurityException {
         char[] contrasena = LlavesProxy.contrasenaDesdeEntorno();
         try {
             PrivateKey privada = LlavesProxy.cargarPrivada(carpeta, contrasena);
-            System.out.println("Llave del proxy cargada. Huella: "
-                    + LlavesProxy.huella(LlavesProxy.cargarPublica(carpeta)));
+            System.out.println("Llave del proxy cargada de " + carpeta.toAbsolutePath().normalize()
+                    + ". Huella: " + LlavesProxy.huella(LlavesProxy.cargarPublica(carpeta)));
             return privada;
         } finally {
             Memoria.limpiar(contrasena);
@@ -71,8 +99,12 @@ public final class SecurevaultConsola {
     }
 
     private void escuchar() throws IOException {
-        try (ServerSocket servidor = ConexionLocal.escuchar(ConexionLocal.PUERTO_PROXY)) {
-            System.out.println("Proxy escuchando en el puerto local " + ConexionLocal.PUERTO_PROXY);
+        try (ServerSocket servidor = ConexionLocal.escuchar(config.getEscuchaHost(), config.getEscuchaPuerto())) {
+            System.out.println("Proxy escuchando en " + config.getEscuchaHost() + ":" + config.getEscuchaPuerto()
+                    + " → Core en " + config.getCoreHost() + ":" + config.getCorePuerto());
+            if (config.aceptaConexionesExternas()) {
+                System.out.println("Aviso: el proxy acepta conexiones de otras computadoras");
+            }
             while (true) {
                 Socket aceptado = servidor.accept();
                 try (Socket cliente = aceptado) {
@@ -116,7 +148,7 @@ public final class SecurevaultConsola {
     }
 
     private byte[] reenviar(byte[] contenido, MensajeRed peticion) throws IOException {
-        try (Socket servidor = ConexionLocal.conectar(ConexionLocal.PUERTO_CORE, TIEMPO_ESPERA_CORE_MS)) {
+        try (Socket servidor = ConexionLocal.conectar(config.getCoreHost(), config.getCorePuerto(), TIEMPO_ESPERA_CORE_MS)) {
             ConexionLocal.TRAMA_PROXY.escribir(servidor.getOutputStream(), autenticacion.firmar(contenido));
             byte[] respuesta = ConexionLocal.TRAMA_JSON.leer(servidor.getInputStream());
             JsonRed.leerRespuesta(respuesta, peticion);
