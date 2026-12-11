@@ -12,9 +12,9 @@
         <Label text="Iniciar sesión" style="-fx-font-size: 22px; -fx-font-weight: bold;"/>
         <VBox fx:id="credenciales" spacing="8">
             <Label fx:id="etiquetaUsuario" text="Usuario"/>
-            <TextField fx:id="usuario"/>
+            <TextField fx:id="usuario" promptText="Máximo 30 caracteres"/>
             <Label fx:id="etiquetaContrasenia" text="Contraseña"/>
-            <TextField fx:id="campoContrasenia" id="contrasenia" editable="false"/>
+            <TextField fx:id="campoContrasenia" id="contrasenia" editable="false" promptText="Máximo 128 caracteres"/>
             <Button id="entrar" text="Ingresar" defaultButton="true" onAction="#ingresar"/>
         </VBox>
         <VBox fx:id="formularioMfa" spacing="8" visible="false">

@@ -11,6 +11,7 @@ import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextFormatter;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.VBox;
@@ -59,11 +60,19 @@ public final class FXMLLoginController {
     private void initialize() {
         etiquetaUsuario.setLabelFor(usuario);
         etiquetaContrasenia.setLabelFor(campoContrasenia);
+        usuario.setTextFormatter(new TextFormatter<String>(this::limitarUsuario));
         campoContrasenia.addEventFilter(KeyEvent.KEY_TYPED, this::capturarContrasenia);
         campoContrasenia.addEventFilter(KeyEvent.KEY_PRESSED, this::borrarCaracter);
         credenciales.managedProperty().bind(credenciales.visibleProperty());
         formularioMfa.managedProperty().bind(formularioMfa.visibleProperty());
         reloj.setCycleCount(Timeline.INDEFINITE);
+    }
+
+    private TextFormatter.Change limitarUsuario(TextFormatter.Change cambio) {
+        if (cambio.getControlNewText().length() > 30) {
+            return null;
+        }
+        return cambio;
     }
 
     private void borrarCaracter(KeyEvent evento) {

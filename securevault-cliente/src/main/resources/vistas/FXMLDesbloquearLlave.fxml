@@ -10,7 +10,7 @@
     <padding><Insets top="24" right="24" bottom="24" left="24"/></padding>
     <Label fx:id="etiquetaUsuario"/>
     <Label text="Contraseña de protección de la llave privada"/>
-    <TextField fx:id="campoContrasenia" editable="false"/>
+    <TextField fx:id="campoContrasenia" editable="false" promptText="Máximo 256 caracteres"/>
     <HBox spacing="10">
         <Button fx:id="firmar" text="Desbloquear y firmar" defaultButton="true" onAction="#firmar"/>
         <Button text="Cancelar" cancelButton="true" onAction="#cancelar"/>
