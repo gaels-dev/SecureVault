@@ -321,6 +321,89 @@ public class VistasAccesoTest {
         fail("No terminó la revisión de documentos");
     }
 
+    @Test
+    public void supervisorMuestraDetalleRespaldosYPermiteCancelarLaPreparacionMfa() throws Exception {
+        ejecutarFx(new Runnable() {
+            @Override
+            public void run() {
+                try (SesionCliente sesion = new SesionCliente(
+                        ProxyAccesoPrueba.datosSesion("persona-prueba", RolCliente.SUPERVISOR))) {
+                    FXMLSupervisorController supervisor = (FXMLSupervisorController) cargarVista("FXMLSupervisor.fxml");
+                    supervisor.configurarSesion(sesion, new Runnable() {
+                        @Override public void run() { }
+                    });
+                    OrdenSupervisor orden = PreparacionPerfilesTest.orden();
+                    byte[] contenido = "%PDF-1.4".getBytes(StandardCharsets.US_ASCII);
+                    orden.establecerDocumentos(Arrays.asList(new DocumentoOrden(1, "respaldo.pdf",
+                            contenido.length, mx.uv.securevault.common.seguridad.HashSHA256.calcularHex(contenido))));
+                    orden.establecerFirmaVerificada(new byte[]{1, 2, 3});
+                    supervisor.mostrarOrdenes(Arrays.asList(orden));
+                    ((javafx.scene.control.TableView<?>) escena.lookup("#tabla")).getSelectionModel().select(0);
+                    assertTrue(((TextArea) escena.lookup("#detalle")).getText().contains("125.50 MXN"));
+                    assertEquals(1, ((javafx.scene.control.TableView<?>) escena.lookup("#documentos")).getItems().size());
+                    assertTrue(((Label) escena.lookup("#firmaSolicitante")).getText().contains("verificada por Core"));
+                    supervisor.prepararConfirmacion(DecisionOrden.Tipo.APROBADA);
+                    assertTrue(escena.lookup("#confirmacion").isVisible());
+                    assertTrue(((Label) escena.lookup("#vigenciaConfirmacion")).getText().contains("no se ha solicitado"));
+                    ((Button) escena.lookup("#digito-4")).fire();
+                    supervisor.cancelarConfirmacion();
+                    assertFalse(escena.lookup("#confirmacion").isVisible());
+                    assertEquals("", ((Label) escena.lookup("#codigo-mfa")).getText());
+                    assertTrue(escena.lookup("#descargar").isDisabled());
+                    assertTrue(escena.lookup("#firmarDecision").isDisabled());
+                    supervisor.limpiar();
+                    assertTrue(((javafx.scene.control.TableView<?>) escena.lookup("#tabla")).getItems().isEmpty());
+                } catch (Exception ex) {
+                    throw new AssertionError(ex);
+                }
+            }
+        });
+    }
+
+    @Test
+    public void auditorMuestraCausasResultadosYConservaLaConsultaAnteUnFallo() throws Exception {
+        ejecutarFx(new Runnable() {
+            @Override
+            public void run() {
+                FXMLAuditorController auditor = (FXMLAuditorController) cargarVista("FXMLAuditor.fxml");
+                RegistroAuditoria primero = PreparacionPerfilesTest.registro(1);
+                RegistroAuditoria segundo = PreparacionPerfilesTest.registro(2);
+                auditor.mostrarRegistros(Arrays.asList(primero, segundo));
+                auditor.mostrarVerificacion(new InformeIntegridad(Arrays.asList(
+                        new ResultadoRegistro(primero, true, ""),
+                        new ResultadoRegistro(segundo, false, "Hash anterior distinto")), java.time.Instant.now()));
+                javafx.scene.control.TableView<?> tabla = (javafx.scene.control.TableView<?>) escena.lookup("#tablaBitacora");
+                javafx.scene.control.TableView<?> resultados = (javafx.scene.control.TableView<?>) escena.lookup("#resultados");
+                assertEquals(5, tabla.getColumns().size());
+                assertEquals(5, resultados.getColumns().size());
+                assertEquals(2, resultados.getItems().size());
+                assertTrue(((Label) escena.lookup("#estadoIntegridad")).getText().contains("Integridad comprometida"));
+                auditor.mostrarFalloConsulta();
+                assertEquals(2, tabla.getItems().size());
+                assertTrue(((Label) escena.lookup("#estadoConsulta")).getText().contains("consulta anterior"));
+                auditor.mostrarFalloVerificacion();
+                assertEquals(2, resultados.getItems().size());
+                auditor.mostrarRegistros(java.util.Collections.emptyList());
+                assertTrue(resultados.getItems().isEmpty());
+                assertTrue(escena.lookup("#verificar").isDisabled());
+                auditor.limpiar();
+            }
+        });
+    }
+
+    private Object cargarVista(String archivo) {
+        try {
+            FXMLLoader carga = new FXMLLoader(getClass().getResource("/vistas/" + archivo));
+            Parent contenido = carga.load();
+            escena = new Scene(contenido);
+            contenido.applyCss();
+            Object controlador = carga.getController();
+            return controlador;
+        } catch (Exception ex) {
+            throw new AssertionError(ex);
+        }
+    }
+
     private void esperarMfa() throws Exception {
         AtomicBoolean lista = new AtomicBoolean();
         for (int i = 0; i < 200; i++) {

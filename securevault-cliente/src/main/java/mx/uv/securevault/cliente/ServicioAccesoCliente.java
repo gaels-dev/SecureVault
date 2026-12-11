@@ -79,7 +79,7 @@ final class ServicioAccesoCliente {
     private RespuestaRed enviar(PeticionConSecretos peticion) throws IOException {
         ClienteSeguro conexion = cliente;
         if (conexion == null) {
-            conexion = ClienteSeguro.desdeArchivo();
+            conexion = ConfiguracionCliente.actual().crearConexion();
         }
         RespuestaRed respuesta = conexion.enviar(peticion);
         return respuesta;

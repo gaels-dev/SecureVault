@@ -2,6 +2,7 @@ package mx.uv.securevault.common.red;
 
 import java.io.IOException;
 import java.net.Socket;
+import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -17,17 +18,24 @@ public final class ClienteSeguro {
 
     private final PublicKey publicaProxy;
     private final int puerto;
+    private final String host;
 
     public ClienteSeguro(PublicKey publicaProxy) {
         this(publicaProxy, ConexionLocal.PUERTO_PROXY);
     }
 
     public ClienteSeguro(PublicKey publicaProxy, int puerto) {
-        if (publicaProxy == null || puerto < 1 || puerto > 65535) {
+        this(publicaProxy, "127.0.0.1", puerto);
+    }
+
+    public ClienteSeguro(PublicKey publicaProxy, String host, int puerto) {
+        if (publicaProxy == null || host == null || host.trim().isEmpty()
+                || puerto < 1 || puerto > 65535) {
             throw new IllegalArgumentException("Destino del proxy inválido");
         }
         this.publicaProxy = publicaProxy;
         this.puerto = puerto;
+        this.host = host.trim();
     }
 
     public static ClienteSeguro desdeArchivo() throws IOException {
@@ -65,7 +73,7 @@ public final class ClienteSeguro {
         } finally {
             Memoria.limpiar(json);
         }
-        try (Socket proxy = ConexionLocal.conectar(puerto, TIEMPO_ESPERA_MS)) {
+        try (Socket proxy = conectar()) {
             CanalSeguro.TRAMA.escribir(proxy.getOutputStream(), sobre.getTrama());
             byte[] cifrada = CanalSeguro.TRAMA.leer(proxy.getInputStream());
             byte[] respuesta = CanalSeguro.descifrarRespuesta(cifrada, sobre.getClave());
@@ -75,6 +83,22 @@ public final class ClienteSeguro {
             } finally {
                 Memoria.limpiar(respuesta);
             }
+        }
+    }
+
+    private Socket conectar() throws IOException {
+        Socket socket = new Socket();
+        try {
+            socket.connect(new InetSocketAddress(host, puerto), 3000);
+            socket.setSoTimeout(TIEMPO_ESPERA_MS);
+            return socket;
+        } catch (IOException | RuntimeException ex) {
+            try {
+                socket.close();
+            } catch (IOException cierre) {
+                ex.addSuppressed(cierre);
+            }
+            throw ex;
         }
     }
 

@@ -65,7 +65,7 @@ final class DocumentoRespaldo {
         return total;
     }
 
-    private static void validarFormato(String nombre, byte[] cabecera, long total) throws IOException {
+    static void validarFormato(String nombre, byte[] cabecera, long total) throws IOException {
         String minusculas = nombre.toLowerCase(Locale.ROOT);
         boolean valido = false;
         if (minusculas.endsWith(".pdf")) {

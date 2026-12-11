@@ -25,7 +25,7 @@ public final class VentanaLogin extends Application {
     private SesionCliente sesion;
     private Task<String> cierre;
     private boolean salirAlCerrar;
-    private FXMLOperadorController controlOperador;
+    private Runnable limpiezaPerfil;
 
     @Override
     public void start(Stage ventana) throws IOException {
@@ -58,12 +58,17 @@ public final class VentanaLogin extends Application {
 
     private void configurarPerfil(Object control) {
         if (control instanceof FXMLOperadorController) {
-            controlOperador = (FXMLOperadorController) control;
-            controlOperador.configurarSesion(sesion, this::cerrarSesion);
+            FXMLOperadorController operador = (FXMLOperadorController) control;
+            operador.configurarSesion(sesion, this::cerrarSesion);
+            limpiezaPerfil = operador::limpiar;
         } else if (control instanceof FXMLSupervisorController) {
-            ((FXMLSupervisorController) control).configurarSesion(sesion, this::cerrarSesion);
+            FXMLSupervisorController supervisor = (FXMLSupervisorController) control;
+            supervisor.configurarSesion(sesion, this::cerrarSesion);
+            limpiezaPerfil = supervisor::limpiar;
         } else if (control instanceof FXMLAuditorController) {
-            ((FXMLAuditorController) control).configurarSesion(sesion, this::cerrarSesion);
+            FXMLAuditorController auditor = (FXMLAuditorController) control;
+            auditor.configurarSesion(sesion, this::cerrarSesion);
+            limpiezaPerfil = auditor::limpiar;
         } else {
             throw new IllegalStateException("Vista de sesión inválida");
         }
@@ -74,7 +79,7 @@ public final class VentanaLogin extends Application {
     }
 
     private void volverAlLogin(String mensaje) {
-        limpiarOperador();
+        limpiarPerfil();
         reloj.stop();
         controlLogin.limpiarSecretos();
         controlLogin.mostrarError(mensaje);
@@ -87,7 +92,7 @@ public final class VentanaLogin extends Application {
             return;
         }
         reloj.stop();
-        limpiarOperador();
+        limpiarPerfil();
         final SesionCliente actual = sesion;
         sesion = null;
         Node identidad = ventana.getScene().lookup("#identidad-sesion");
@@ -146,7 +151,7 @@ public final class VentanaLogin extends Application {
     }
 
     private void limpiarSecretos(WindowEvent evento) {
-        limpiarOperador();
+        limpiarPerfil();
         reloj.stop();
         controlLogin.limpiarSecretos();
         if (sesion != null) {
@@ -165,10 +170,10 @@ public final class VentanaLogin extends Application {
         }
     }
 
-    private void limpiarOperador() {
-        if (controlOperador != null) {
-            controlOperador.limpiar();
-            controlOperador = null;
+    private void limpiarPerfil() {
+        if (limpiezaPerfil != null) {
+            limpiezaPerfil.run();
+            limpiezaPerfil = null;
         }
     }
 }

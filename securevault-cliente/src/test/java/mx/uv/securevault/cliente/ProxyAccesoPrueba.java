@@ -44,6 +44,14 @@ final class ProxyAccesoPrueba implements AutoCloseable {
         return new ServicioAccesoCliente(new ClienteSeguro(llaves.getPublic(), servidor.getLocalPort()));
     }
 
+    int getPuerto() {
+        return servidor.getLocalPort();
+    }
+
+    void guardarPublica(java.nio.file.Path archivo) throws IOException {
+        CifradorRSA.guardarPublicaPEM(llaves.getPublic(), archivo);
+    }
+
     private void escuchar() {
         while (!servidor.isClosed()) {
             try (Socket socket = servidor.accept()) {

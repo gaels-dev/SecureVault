@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.PrivateKey;
@@ -22,12 +21,9 @@ final class GestorLlavesCliente {
     }
 
     static GestorLlavesCliente local() throws IOException {
-        Path ruta = Paths.get("local", "usuarios-generados", "cliente.properties");
+        Path ruta = ConfiguracionCliente.actual().getLlavesUsuarios();
         if (!Files.isRegularFile(ruta)) {
-            ruta = Paths.get("..").resolve(ruta);
-        }
-        if (!Files.isRegularFile(ruta)) {
-            throw new IOException("No se encontró local/usuarios-generados/cliente.properties.");
+            throw new IOException("No se encontró el archivo configurado de llaves del usuario.");
         }
         return new GestorLlavesCliente(ruta);
     }
