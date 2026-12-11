@@ -1,5 +1,6 @@
 package mx.uv.securevault.consola;
 
+import java.io.DataInputStream;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -24,6 +25,7 @@ import mx.uv.securevault.common.red.ControlRepeticiones;
 import mx.uv.securevault.common.red.JsonRed;
 import mx.uv.securevault.common.red.MensajeRed;
 import mx.uv.securevault.common.red.RespuestaRed;
+import mx.uv.securevault.common.red.TipoAccion;
 import mx.uv.securevault.common.seguridad.Memoria;
 import mx.uv.securevault.consola.config.ConfiguracionProxy;
 import mx.uv.securevault.consola.seguridad.LlavesProxy;
@@ -36,6 +38,7 @@ public final class SecurevaultConsola {
     private static final int SIMULTANEAS_POR_IP = 4;
     private static final int TIEMPO_MAX_CONEXION_S = 120;
     private static final int TIEMPO_ESPERA_CORE_MS = 10_000;
+    private static final long AGRUPAR_EVENTOS_MS = 10_000;
     private final ConfiguracionProxy config;
     private final AutenticacionProxy autenticacion;
     private final PrivateKey llavePrivada;
@@ -44,6 +47,7 @@ public final class SecurevaultConsola {
     private final ThreadPoolExecutor hilos = new ThreadPoolExecutor(HILOS, HILOS, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(EN_ESPERA), fabricaHilos("proxy-cliente"));
     private final ScheduledExecutorService vigilante = Executors.newSingleThreadScheduledExecutor(fabricaHilos("proxy-vigilante"));
+    private final ReportadorEventos eventos = new ReportadorEventos(AGRUPAR_EVENTOS_MS, this::enviarEventoACore);
 
     private SecurevaultConsola(ConfiguracionProxy config, AutenticacionProxy autenticacion, PrivateKey llavePrivada) {
         this.config = config;
@@ -123,6 +127,8 @@ public final class SecurevaultConsola {
                 String ip = cliente.getInetAddress().getHostAddress();
                 if (!limitador.admitir(ip)) {
                     System.err.println("Proxy rechazó una conexión de " + ip + ": demasiadas conexiones");
+                    eventos.reportar(ReportadorEventos.EXCESO_PETICIONES, ip, "Más de " + CONEXIONES_POR_IP_SEGUNDO
+                            + " conexiones por segundo o más de " + SIMULTANEAS_POR_IP + " abiertas a la vez");
                     cerrar(cliente);
                     continue;
                 }
@@ -131,6 +137,7 @@ public final class SecurevaultConsola {
                 } catch (RejectedExecutionException ex) {
                     limitador.liberar(ip);
                     System.err.println("Proxy rechazó una conexión de " + ip + ": proxy ocupado");
+                    eventos.reportar(ReportadorEventos.EXCESO_PETICIONES, ip, "Proxy ocupado: todos los hilos y la fila llenos");
                     cerrar(cliente);
                 }
             }
@@ -140,7 +147,13 @@ public final class SecurevaultConsola {
     private void atenderConexion(Socket cliente, String ip) {
         ScheduledFuture<?> limite = vigilante.schedule(() -> cerrar(cliente), TIEMPO_MAX_CONEXION_S, TimeUnit.SECONDS);
         try (Socket c = cliente) {
-            atender(c);
+            atender(c, ip);
+        } catch (RechazoSeguridad ex) {
+            System.err.println("Proxy rechazó una conexión de " + ip + " (" + ex.getTipo() + "): " + ex.getMessage());
+            eventos.reportar(ex.getTipo(), ip, ex.getMessage());
+        } catch (RuntimeException ex) {
+            System.err.println("Proxy rechazó una conexión de " + ip + ": petición mal formada");
+            eventos.reportar(ReportadorEventos.TRAMA_INVALIDA, ip, "Petición mal formada");
         } catch (IOException ex) {
             String motivo = ex.getMessage() != null ? ex.getMessage() : "el cliente cerró la conexión";
             System.err.println("Proxy rechazó una conexión de " + ip + ": " + motivo);
@@ -167,24 +180,63 @@ public final class SecurevaultConsola {
         };
     }
 
-    private void atender(Socket cliente) throws IOException {
+    private void atender(Socket cliente, String ip) throws IOException {
         cliente.setSoTimeout(1500);
-        byte[] trama = CanalSeguro.TRAMA.leer(cliente.getInputStream());
-        CanalSeguro.PeticionAbierta abierta = CanalSeguro.abrirPeticion(trama, llavePrivada, repeticiones);
+        byte[] trama = leerTrama(cliente);
+        CanalSeguro.PeticionAbierta abierta;
+        try {
+            abierta = CanalSeguro.abrirPeticion(trama, llavePrivada, repeticiones);
+        } catch (IOException ex) {
+            throw new RechazoSeguridad(ReportadorEventos.CANAL_INVALIDO, ex.getMessage());
+        }
         byte[] contenido = abierta.getMensaje();
         if (contenido.length > ConexionLocal.MAX_JSON_BYTES) {
-            throw new IOException("Mensaje demasiado grande");
+            throw new RechazoSeguridad(ReportadorEventos.PING_DE_LA_MUERTE,
+                    "Mensaje de " + contenido.length + " bytes (máximo " + ConexionLocal.MAX_JSON_BYTES + ")");
         }
-        MensajeRed peticion = JsonRed.leer(contenido);
-        byte[] respuesta;
+        MensajeRed peticion;
         try {
-            respuesta = reenviar(contenido, peticion);
+            peticion = JsonRed.leer(contenido);
         } catch (IOException ex) {
-            System.err.println("Proxy no recibió una respuesta válida de Core");
-            respuesta = JsonRed.escribir(RespuestaRed.error(peticion, "CORE_NO_DISPONIBLE",
-                    "El servidor no pudo responder"));
+            throw new RechazoSeguridad(ReportadorEventos.TRAMA_INVALIDA, ex.getMessage());
+        }
+        byte[] respuesta;
+        if (peticion.getAccion() == TipoAccion.EVENTO_SEGURIDAD) {
+            System.err.println("Proxy bloqueó un EVENTO_SEGURIDAD enviado por el cliente " + ip);
+            eventos.reportar(ReportadorEventos.CANAL_INVALIDO, ip, "Un cliente intentó enviar EVENTO_SEGURIDAD");
+            respuesta = JsonRed.escribir(RespuestaRed.error(peticion, "ACCION_NO_PERMITIDA", "Operación no permitida"));
+        } else {
+            try {
+                respuesta = reenviar(contenido, peticion);
+            } catch (IOException ex) {
+                System.err.println("Proxy no recibió una respuesta válida de Core");
+                respuesta = JsonRed.escribir(RespuestaRed.error(peticion, "CORE_NO_DISPONIBLE",
+                        "El servidor no pudo responder"));
+            }
         }
         CanalSeguro.TRAMA.escribir(cliente.getOutputStream(), CanalSeguro.cifrarRespuesta(respuesta, abierta.getClave()));
+    }
+
+    private static byte[] leerTrama(Socket cliente) throws IOException {
+        DataInputStream entrada = new DataInputStream(cliente.getInputStream());
+        int longitud = entrada.readInt();
+        if (longitud < 1 || longitud > CanalSeguro.MAX_TRAMA_BYTES) {
+            throw new RechazoSeguridad(ReportadorEventos.PING_DE_LA_MUERTE,
+                    "Trama anunciada de " + longitud + " bytes (máximo " + CanalSeguro.MAX_TRAMA_BYTES + ")");
+        }
+        byte[] trama = new byte[longitud];
+        entrada.readFully(trama);
+        return trama;
+    }
+
+    private void enviarEventoACore(MensajeRed evento) throws IOException {
+        try (Socket servidor = ConexionLocal.conectar(config.getCoreHost(), config.getCorePuerto(), TIEMPO_ESPERA_CORE_MS)) {
+            ConexionLocal.TRAMA_PROXY.escribir(servidor.getOutputStream(), autenticacion.firmar(JsonRed.escribir(evento)));
+            RespuestaRed respuesta = JsonRed.leerRespuesta(ConexionLocal.TRAMA_JSON.leer(servidor.getInputStream()), evento);
+            if (!respuesta.isOk()) {
+                System.err.println("Core no registró el evento: " + respuesta.getError().getCodigo());
+            }
+        }
     }
 
     private byte[] reenviar(byte[] contenido, MensajeRed peticion) throws IOException {
