@@ -3,8 +3,10 @@ package mx.uv.securevault.core.ordenes;
 
 import com.google.gson.JsonObject;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.security.PublicKey;
 import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.Base64;
 import mx.uv.securevault.core.autenticacion.AutenticacionException;
 import mx.uv.securevault.core.autenticacion.Sesion;
@@ -36,11 +38,11 @@ public final class ServicioOrdenes {
             throw new AutenticacionException("DATOS_INVALIDOS", "Identificador de solicitud inválido");
         }
         try {
-            Integer previa = dao.buscarPorSolicitud(idSolicitud);
+            OrdenDAO.SolicitudPrevia previa = dao.buscarPorSolicitud(idSolicitud);
             if (previa != null) {
-                return respuestaId(previa); 
+                return mismaSolicitud(s, d, previa);
             }
-            NuevaOrden orden;
+            final NuevaOrden orden;
             try {
                 orden = NuevaOrden.desdeJson(d);
             } catch (DatoInvalidoException e) {
@@ -52,13 +54,40 @@ public final class ServicioOrdenes {
                 registrarEvento("FIRMA_INVALIDA", s.getIdUsuario(), "Orden rechazada: la firma no coincide");
                 throw new AutenticacionException("FIRMA_INVALIDA", "La firma no corresponde a los datos de la orden");
             }
-            int idOrden = dao.guardar(s.getIdUsuario(), idSolicitud, orden);
-            registrarEvento("SOLICITUD_REGISTRADA", s.getIdUsuario(),
-                    "Orden " + idOrden + " con " + orden.getHashes().size() + " documento(s)");
-            return respuestaId(idOrden);
+            final int idOperador = s.getIdUsuario();
+            try {
+                int idOrden = bitacora.conEvento("SOLICITUD_REGISTRADA", idOperador,
+                        con -> dao.guardar(con, idOperador, idSolicitud, orden),
+                        id -> "Orden " + id + " con " + orden.getHashes().size() + " documento(s)");
+                return respuestaId(idOrden);
+            } catch (SQLIntegrityConstraintViolationException e) {
+                OrdenDAO.SolicitudPrevia concurrente = dao.buscarPorSolicitud(idSolicitud);
+                if (concurrente == null) {
+                    throw e;
+                }
+                return mismaSolicitud(s, d, concurrente);
+            }
         } catch (SQLException | GeneralSecurityException e) {
             throw interno(e);
         }
+    }
+
+    private JsonObject mismaSolicitud(Sesion s, JsonObject d, OrdenDAO.SolicitudPrevia previa)
+            throws AutenticacionException {
+        byte[] firma;
+        try {
+            firma = CamposJson.base64(CamposJson.texto(d, "firma"), "firma");
+        } catch (DatoInvalidoException e) {
+            firma = null;
+        }
+        if (previa.idOperador != s.getIdUsuario() || firma == null
+                || !MessageDigest.isEqual(previa.firma, firma)) {
+            registrarEvento("SOLICITUD_DUPLICADA", s.getIdUsuario(),
+                    "idSolicitud repetido con otros datos (orden " + previa.idOrden + ")");
+            throw new AutenticacionException("SOLICITUD_DUPLICADA",
+                    "El identificador de la solicitud ya se usó con otros datos");
+        }
+        return respuestaId(previa.idOrden);
     }
     
     public JsonObject listar() throws AutenticacionException {

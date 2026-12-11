@@ -1,6 +1,7 @@
 package mx.uv.securevault.core.bitacora;
 
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
@@ -31,30 +32,60 @@ public final class Bitacora {
         this.bd = bd;
     }
     
-    public synchronized void registrar(String evento, Integer idUsuario, 
+    public interface Operacion<T> {
+        T ejecutar(Connection conexion) throws SQLException, GeneralSecurityException;
+    }
+
+    public interface Detalle<T> {
+        String de(T resultado);
+    }
+
+    public synchronized void registrar(String evento, Integer idUsuario,
             String detalle) throws SQLException{
-        LocalDateTime fecha = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
         try (Connection conexion = bd.abrir()){
-            String anterior = ultimoHash(conexion);
-            String actual = calcularHash(fecha, evento, idUsuario, detalle, anterior);
-            
-            String sql = "INSERT INTO bitacora_seguridad"
-                    + "(fecha_hora, evento, id_usuario, detalle, hash_anterior, hash_actual)"
-                    + "VALUES (?, ?, ?, ?, ?, ?)";
-            
-            try(PreparedStatement insertar = conexion.prepareStatement(sql)){
-                insertar.setTimestamp(1, Timestamp.valueOf(fecha));
-                insertar.setString(2, evento);
-                if (idUsuario == null) {
-                    insertar.setNull(3, Types.INTEGER);
-                } else {
-                    insertar.setInt(3, idUsuario);
+            insertar(conexion, evento, idUsuario, detalle);
+        }
+    }
+
+    public synchronized <T> T conEvento(String evento, Integer idUsuario, Operacion<T> operacion,
+            Detalle<T> detalle) throws SQLException, GeneralSecurityException {
+        try (Connection conexion = bd.abrir()) {
+            conexion.setAutoCommit(false);
+            try {
+                T resultado = operacion.ejecutar(conexion);
+                String texto = detalle.de(resultado);
+                if (texto != null) {
+                    insertar(conexion, evento, idUsuario, texto);
                 }
-                insertar.setString(4, detalle);
-                insertar.setString(5, anterior);
-                insertar.setString(6, actual);
-                insertar.executeUpdate();
+                conexion.commit();
+                return resultado;
+            } catch (SQLException | GeneralSecurityException | RuntimeException e) {
+                conexion.rollback();
+                throw e;
             }
+        }
+    }
+
+    private void insertar(Connection conexion, String evento, Integer idUsuario,
+            String detalle) throws SQLException {
+        LocalDateTime fecha = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
+        String anterior = ultimoHash(conexion);
+        String actual = calcularHash(fecha, evento, idUsuario, detalle, anterior);
+        String sql = "INSERT INTO bitacora_seguridad"
+                + "(fecha_hora, evento, id_usuario, detalle, hash_anterior, hash_actual)"
+                + "VALUES (?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement ps = conexion.prepareStatement(sql)) {
+            ps.setTimestamp(1, Timestamp.valueOf(fecha));
+            ps.setString(2, evento);
+            if (idUsuario == null) {
+                ps.setNull(3, Types.INTEGER);
+            } else {
+                ps.setInt(3, idUsuario);
+            }
+            ps.setString(4, detalle);
+            ps.setString(5, anterior);
+            ps.setString(6, actual);
+            ps.executeUpdate();
         }
     }
     

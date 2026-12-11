@@ -7,7 +7,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.SQLIntegrityConstraintViolationException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -46,13 +45,25 @@ public final class OrdenDAO {
         this.cifrado = cifrado;
     }
 
-    public Integer buscarPorSolicitud(String idSolicitud) throws SQLException {
+    public static final class SolicitudPrevia {
+        public final int idOrden;
+        public final int idOperador;
+        public final byte[] firma;
+
+        SolicitudPrevia(int idOrden, int idOperador, byte[] firma) {
+            this.idOrden = idOrden;
+            this.idOperador = idOperador;
+            this.firma = firma;
+        }
+    }
+
+    public SolicitudPrevia buscarPorSolicitud(String idSolicitud) throws SQLException {
         try (Connection con = bd.abrir();
                 PreparedStatement ps = con.prepareStatement(
-                        "SELECT id_orden FROM ordenes WHERE id_solicitud = ?")) {
+                        "SELECT id_orden, id_operador, firma_operador FROM ordenes WHERE id_solicitud = ?")) {
             ps.setString(1, idSolicitud);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? rs.getInt(1) : null;
+                return rs.next() ? new SolicitudPrevia(rs.getInt(1), rs.getInt(2), rs.getBytes(3)) : null;
             }
         }
     }
@@ -68,56 +79,40 @@ public final class OrdenDAO {
         }
     }
 
-    public int guardar(int idOperador, String idSolicitud, NuevaOrden o)
+    public int guardar(Connection con, int idOperador, String idSolicitud, NuevaOrden o)
             throws SQLException, GeneralSecurityException {
         String sqlOrden = "INSERT INTO ordenes (id_solicitud, id_operador, monto_cifrado, beneficiario_cifrado,"
                 + " descripcion_cifrada, fecha_hora_solicitud, firma_operador) VALUES (?, ?, ?, ?, ?, ?, ?)";
         String sqlDoc = "INSERT INTO documentos (id_orden, tipo, tamano_bytes, sha256, contenido_cifrado)"
                 + " VALUES (?, ?, ?, ?, ?)";
-        try (Connection con = bd.abrir()) {
-            con.setAutoCommit(false);
-            try {
-                int idOrden;
-                try (PreparedStatement ps = con.prepareStatement(sqlOrden, Statement.RETURN_GENERATED_KEYS)) {
-                    ps.setString(1, idSolicitud);
-                    ps.setInt(2, idOperador);
-                    ps.setBytes(3, cifrado.cifrarTexto(o.getMonto().paraFirma(), "monto"));
-                    ps.setBytes(4, cifrado.cifrarTexto(o.getBeneficiario().getValor(), "beneficiario"));
-                    ps.setBytes(5, cifrado.cifrarTexto(o.getDescripcion().getValor(), "descripcion"));
-                    ps.setString(6, o.getFechaHora());
-                    ps.setBytes(7, o.getFirma());
-                    ps.executeUpdate();
-                    try (ResultSet rs = ps.getGeneratedKeys()) {
-                        rs.next();
-                        idOrden = rs.getInt(1);
-                    }
-                }
-                try (PreparedStatement ps = con.prepareStatement(sqlDoc)) {
-                    List<Documento> docs = o.getDocumentos().getDocumentos();
-                    for (int i = 0; i < docs.size(); i++) {
-                        ps.setInt(1, idOrden);
-                        ps.setString(2, docs.get(i).getTipo());
-                        ps.setInt(3, docs.get(i).getTamano());
-                        ps.setString(4, o.getHashes().get(i));
-                        ps.setBytes(5, cifrado.cifrar(docs.get(i).getContenido(), "documento"));
-                        ps.addBatch();
-                    }
-                    ps.executeBatch();
-                }
-                con.commit();
-                return idOrden;
-            } catch (SQLIntegrityConstraintViolationException e) {
-                con.rollback();  
-                Integer previa = buscarPorSolicitud(idSolicitud);
-                if (previa == null) {
-                    throw e;
-                }
-                return previa;
-            } catch (SQLException | GeneralSecurityException | RuntimeException e) {
-                con.rollback();
-                throw e;
+        int idOrden;
+        try (PreparedStatement ps = con.prepareStatement(sqlOrden, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, idSolicitud);
+            ps.setInt(2, idOperador);
+            ps.setBytes(3, cifrado.cifrarTexto(o.getMonto().paraFirma(), "monto"));
+            ps.setBytes(4, cifrado.cifrarTexto(o.getBeneficiario().getValor(), "beneficiario"));
+            ps.setBytes(5, cifrado.cifrarTexto(o.getDescripcion().getValor(), "descripcion"));
+            ps.setString(6, o.getFechaHora());
+            ps.setBytes(7, o.getFirma());
+            ps.executeUpdate();
+            try (ResultSet rs = ps.getGeneratedKeys()) {
+                rs.next();
+                idOrden = rs.getInt(1);
             }
         }
+        try (PreparedStatement ps = con.prepareStatement(sqlDoc)) {
+            List<Documento> docs = o.getDocumentos().getDocumentos();
+            for (int i = 0; i < docs.size(); i++) {
+                ps.setInt(1, idOrden);
+                ps.setString(2, docs.get(i).getTipo());
+                ps.setInt(3, docs.get(i).getTamano());
+                ps.setString(4, o.getHashes().get(i));
+                ps.setBytes(5, cifrado.cifrar(docs.get(i).getContenido(), "documento"));
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+        return idOrden;
     }
 
     public JsonArray listar() throws SQLException {
@@ -292,11 +287,11 @@ public final class OrdenDAO {
         }
     }
 
-    public boolean resolver(int idOrden, String estado, int idAutorizador, byte[] firma, String fechaHora)
-            throws SQLException {
+    public boolean resolver(Connection con, int idOrden, String estado, int idAutorizador, byte[] firma,
+            String fechaHora) throws SQLException {
         String sql = "UPDATE ordenes SET estado = ?, id_autorizador = ?, firma_autorizador = ?,"
                 + " fecha_hora_resolucion = ? WHERE id_orden = ? AND estado = 'PENDIENTE'";
-        try (Connection con = bd.abrir(); PreparedStatement ps = con.prepareStatement(sql)) {
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setString(1, estado);
             ps.setInt(2, idAutorizador);
             ps.setBytes(3, firma);

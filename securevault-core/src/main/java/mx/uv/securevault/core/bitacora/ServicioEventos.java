@@ -6,12 +6,15 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.regex.Pattern;
 import mx.uv.securevault.core.autenticacion.AutenticacionException;
 
 public final class ServicioEventos {
 
     private static final Set<String> TIPOS_PERMITIDOS = new HashSet<>(Arrays.asList(
             "PING_DE_LA_MUERTE", "EXCESO_PETICIONES", "TRAMA_INVALIDA", "CANAL_INVALIDO"));
+
+    private static final Pattern PROHIBIDOS = Pattern.compile("[|\\p{Cntrl}\\u0085\\u2028\\u2029]");
 
     private final Bitacora bitacora;
 
@@ -37,7 +40,7 @@ public final class ServicioEventos {
             throw new AutenticacionException("DATOS_INVALIDOS", "Falta el campo " + campo);
         }
         String t = valor.getAsString().trim();
-        if (t.isEmpty() || t.length() > maximo || t.matches(".*[\\r\\n\\t|].*")) {
+        if (t.isEmpty() || t.length() > maximo || PROHIBIDOS.matcher(t).find()) {
             throw new AutenticacionException("DATOS_INVALIDOS", "El campo " + campo + " no es válido");
         }
         return t;
